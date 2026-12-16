@@ -76,6 +76,11 @@ The host controls playback and party management, while guests interact through a
 | Styling | Tailwind CSS, shadcn/ui |
 | Data Fetching | TanStack Query |
 | Client State | Zustand |
+| Forms and Validation | React Hook Form, Zod |
+| Drag-and-Drop | HTML5 Drag and Drop or @dnd-kit/sortable |
+| QR Codes | qrcode.react |
+| Icons | lucide-react |
+| Frontend Testing | Vitest, Testing Library |
 | Backend | NestJS |
 | API | REST |
 | Real-Time Communication | Socket.IO |
@@ -153,6 +158,94 @@ REST controllers / Socket.IO gateways / queue handlers
 - **Testing:** Domain rules and use cases are tested independently using plain unit tests and in-memory/fake ports; infrastructure and end-to-end behavior are tested at their boundaries.
 
 Backend feature areas are Auth/Users, Songs, Parties/Participants, Queue, Playback, Audio, and Lyrics. Their concrete use cases and adapters are described in [`web/api/README.md`](web/api/README.md). Socket.IO is a delivery adapter for real-time updates, not a separate place for party or playback business logic.
+
+## Frontend Application
+
+The React frontend is planned around the collaborative party experience and follows a Spotify-inspired dark interface. The initial visual foundation should provide a polished, responsive shell before additional backend features are connected.
+
+### Visual Direction
+
+- Near-black backgrounds with elevated charcoal panels.
+- Green primary actions and small, status-based accent colors.
+- Rounded song, party, and participant cards with restrained gradients.
+- Clear typography and strong information hierarchy.
+- Generous spacing on desktop and touch-friendly controls on mobile.
+- Skeletons, processing indicators, empty states, and visible connection status.
+
+### Desktop Layout
+
+- A fixed left sidebar provides party, library, search, and settings navigation.
+- The main workspace displays the active party, queue, and song search.
+- A right sidebar presents participants and now-playing details.
+- A persistent bottom player provides host playback controls and track progress.
+- Host-only queue actions appear beside reorderable queue items.
+
+### Mobile Layout
+
+- A compact top bar shows the active party and room state.
+- Bottom navigation provides access to Party, Queue, Search, and Library.
+- Queue items use swipe-friendly, touch-sized cards.
+- The karaoke player can expand to a full-screen lyric view.
+- Guest controls remain limited to joining, adding songs, removing their own requests, and viewing party state.
+
+### Primary Screens
+
+- Party lobby with room code, QR join link, participant list, and host controls.
+- Collaborative queue with singer associations, upcoming songs, and host reordering.
+- Song search and upload experience backed by the personal library.
+- Guest join flow that does not require an account.
+- Full-screen karaoke playback with synchronized lyric highlighting.
+- Host playback controls for play, pause, seek, skip, reorder, and remove.
+
+### Frontend State
+
+- REST endpoints own parties, songs, uploads, queues, lyrics, and other persistent resources.
+- TanStack Query owns server state, cache invalidation, loading states, and mutations.
+- Zustand owns transient local state such as UI panels, local playback position, and active views.
+- Socket.IO owns real-time delivery for participant, queue, and playback events.
+- Playback events include timestamps and positions so clients can reconstruct playback after reconnecting.
+- Participant, queue, and playback snapshots should restore state after reconnection.
+
+### Frontend Structure
+
+```text
+web/client/
+├── src/
+│   ├── app/                    # Routing and application composition
+│   ├── components/
+│   │   ├── layout/             # Sidebar, header, mobile navigation, player
+│   │   ├── party/              # Lobby, join, room code, participants
+│   │   ├── queue/              # Queue items and host actions
+│   │   ├── player/             # Playback and synchronized lyrics
+│   │   ├── search/             # Song discovery and upload
+│   │   └── ui/                 # shadcn/ui and shared primitives
+│   ├── features/               # Feature-level API and business integration
+│   ├── hooks/                  # Shared React hooks
+│   ├── stores/                 # Zustand stores
+│   ├── services/               # REST and Socket.IO clients
+│   └── types/                  # Frontend and shared contracts
+```
+
+### Suggested Frontend Libraries
+
+- `@dnd-kit/sortable` for accessible host-controlled queue ordering, if browser drag-and-drop is insufficient.
+- `react-hook-form` and `zod` for forms and upload/search validation.
+- `qrcode.react` for room join QR codes.
+- `lucide-react` for consistent interface icons.
+- `socket.io-client` for real-time party state.
+- Vitest and Testing Library for component and interaction tests.
+
+### Frontend Implementation Sequence
+
+1. Create the responsive application shell and desktop/mobile navigation.
+2. Add the party lobby, join flow, room code, and QR joining experience.
+3. Build the queue and participant panels.
+4. Add song search and upload flows.
+5. Connect Socket.IO and restore state after reconnects.
+6. Build the persistent bottom player and host controls.
+7. Add the full-screen synchronized lyric experience.
+8. Add processing, upload, authorization, and error states.
+9. Refine responsive behavior, accessibility, and end-to-end party flows.
 
 ## Audio Processing Architecture
 
