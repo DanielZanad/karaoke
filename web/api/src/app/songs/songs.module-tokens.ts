@@ -1,0 +1,4 @@
+export const SONG_USE_CASES = Symbol('SONG_USE_CASES');
+export const PROCESSING_USE_CASES = Symbol('PROCESSING_USE_CASES');
+export const ACQUISITION_USE_CASES = Symbol('ACQUISITION_USE_CASES');
+export const ASSET_URL_SIGNER = Symbol('ASSET_URL_SIGNER');

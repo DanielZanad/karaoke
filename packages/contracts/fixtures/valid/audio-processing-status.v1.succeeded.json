@@ -1,0 +1,10 @@
+{
+  "contractVersion": 1,
+  "attempt": 1,
+  "status": "SUCCEEDED",
+  "progress": 100,
+  "outputs": [
+    { "role": "INSTRUMENTAL", "storageKey": "processed/22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111/attempt-1/instrumental.wav", "mimeType": "audio/wav", "sizeBytes": 1024, "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    { "role": "VOCALS", "storageKey": "processed/22222222-2222-4222-8222-222222222222/11111111-1111-4111-8111-111111111111/attempt-1/vocals.wav", "mimeType": "audio/wav", "sizeBytes": 1024, "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  ]
+}

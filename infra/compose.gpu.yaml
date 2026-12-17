@@ -1,0 +1,26 @@
+# NVIDIA GPU for vocal separation. Layer it on the main file:
+#
+#   docker compose --env-file web/api/.env -f infra/compose.yaml -f infra/compose.gpu.yaml \
+#     --profile app --profile worker up -d --build
+#
+# Needs an NVIDIA driver and the NVIDIA Container Toolkit on the host
+# (`docker info` lists an `nvidia` runtime). The worker refuses to start with a
+# clear message if PyTorch cannot see the GPU.
+services:
+  audio-worker:
+    image: karaoke-audio-worker:gpu
+    build:
+      args:
+        # CUDA 12.8 PyTorch wheels: Turing (RTX 20xx) and newer GPUs.
+        TORCH_VARIANT: cu128
+    environment:
+      DEMUCS_DEVICE: cuda
+      # Lower (e.g. 5) if Demucs runs out of GPU memory on small cards.
+      DEMUCS_SEGMENT: ${DEMUCS_SEGMENT:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

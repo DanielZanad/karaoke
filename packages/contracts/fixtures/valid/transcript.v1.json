@@ -1,0 +1,15 @@
+{
+  "contractVersion": 1,
+  "language": "en",
+  "model": "small",
+  "lines": [
+    {
+      "startMs": 5830,
+      "text": "I left the porch light on for you"
+    },
+    {
+      "startMs": 11240,
+      "text": "Static on the radio tonight"
+    }
+  ]
+}

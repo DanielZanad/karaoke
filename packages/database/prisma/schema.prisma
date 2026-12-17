@@ -1,0 +1,310 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../web/api/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AudioAssetRole {
+  ORIGINAL
+  NORMALIZED
+  INSTRUMENTAL
+  VOCALS
+}
+
+enum AudioAssetStatus {
+  STORED
+  PROCESSING
+  READY
+  FAILED
+}
+
+/// What a processing job does with its input asset.
+enum ProcessingKind {
+  /// ORIGINAL → INSTRUMENTAL + VOCALS (Demucs).
+  SEPARATION
+  /// VOCALS → VocalTranscript (Whisper).
+  TRANSCRIPTION
+}
+
+enum ProcessingStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum AcquisitionStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum LyricsStatus {
+  SYNCED
+  UNSYNCED
+  NOT_FOUND
+}
+
+enum PartyStatus {
+  OPEN
+  CLOSED
+}
+
+enum ParticipantRole {
+  HOST
+  GUEST
+}
+
+enum ParticipantStatus {
+  ACTIVE
+  DISCONNECTED
+  LEFT
+}
+
+enum QueueItemStatus {
+  QUEUED
+  PLAYING
+  PLAYED
+  SKIPPED
+  REMOVED
+}
+
+enum PlaybackStatus {
+  IDLE
+  PLAYING
+  PAUSED
+}
+
+model User {
+  id            String        @id @default(uuid()) @db.Uuid
+  email         String        @unique @db.VarChar(320)
+  displayName   String        @db.VarChar(150)
+  passwordHash  String        @db.VarChar(255)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  hostedParties Party[]       @relation("PartyHost")
+  participants  Participant[]
+  songs         Song[]
+}
+
+model Party {
+  id                      String         @id @default(uuid()) @db.Uuid
+  roomCode                String         @unique @db.VarChar(8)
+  name                    String         @db.VarChar(150)
+  status                  PartyStatus    @default(OPEN)
+  hostUserId              String         @db.Uuid
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+  closedAt                DateTime?
+  allowDuplicateRequests  Boolean        @default(false)
+  maxQueuedPerParticipant Int?
+  playbackStatus          PlaybackStatus @default(IDLE)
+  currentQueueItemId      String?        @unique @db.Uuid
+  playbackPositionMs      Int            @default(0)
+  playbackUpdatedAt       DateTime       @default(now())
+  playbackVersion         Int            @default(0)
+  host                    User           @relation("PartyHost", fields: [hostUserId], references: [id], onDelete: Restrict)
+  participants            Participant[]
+  queueItems              QueueItem[]    @relation("PartyQueue")
+  currentQueueItem        QueueItem?     @relation("PartyCurrentItem", fields: [currentQueueItemId], references: [id], onDelete: SetNull)
+
+  @@index([hostUserId, status])
+  @@index([status, createdAt])
+}
+
+model Participant {
+  id                 String            @id @default(uuid()) @db.Uuid
+  partyId            String            @db.Uuid
+  userId             String?           @db.Uuid
+  role               ParticipantRole
+  status             ParticipantStatus @default(ACTIVE)
+  displayName        String            @db.VarChar(150)
+  reconnectTokenHash String?           @unique @db.VarChar(64)
+  joinedAt           DateTime          @default(now())
+  lastSeenAt         DateTime          @default(now())
+  leftAt             DateTime?
+  party              Party             @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  requests           QueueItem[]
+  singing            QueueItemSinger[]
+
+  @@unique([partyId, userId])
+  @@index([partyId, status])
+}
+
+model Song {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  title                 String                  @db.VarChar(500)
+  artist                String?                 @db.VarChar(500)
+  album                 String?                 @db.VarChar(500)
+  durationMs            Int?
+  thumbnailUrl          String?                 @db.VarChar(2048)
+  source                String                  @db.VarChar(50)
+  sourceId              String?                 @db.VarChar(255)
+  sourceAccountId       String?                 @db.VarChar(255)
+  sourceUrl             String?                 @db.VarChar(2048)
+  /// Registered user who added the song and attested permission to process it.
+  addedByUserId         String?                 @db.Uuid
+  /// When that user confirmed they may acquire/process the audio.
+  permissionConfirmedAt DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  audioAssets           AudioAsset[]
+  jobs                  ProcessingJob[]
+  acquisitions          YouTubeAcquisitionJob[]
+  lyrics                Lyrics?
+  transcript            VocalTranscript?
+  queueItems            QueueItem[]
+  addedBy               User?                   @relation(fields: [addedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([source, sourceId])
+  @@index([title, artist])
+}
+
+model AudioAsset {
+  id                String           @id @default(uuid()) @db.Uuid
+  songId            String           @db.Uuid
+  role              AudioAssetRole
+  status            AudioAssetStatus @default(STORED)
+  acquisitionMethod String           @default("USER_UPLOAD") @db.VarChar(50)
+  permittedUse      Boolean          @default(false)
+  storageKey        String           @unique @db.VarChar(1024)
+  checksum          String?          @db.VarChar(64)
+  mimeType          String           @db.VarChar(255)
+  sizeBytes         BigInt
+  createdAt         DateTime         @default(now())
+  song              Song             @relation(fields: [songId], references: [id], onDelete: Cascade)
+  jobs              ProcessingJob[]
+
+  @@index([songId, role])
+  @@index([checksum])
+}
+
+model ProcessingJob {
+  id           String           @id @default(uuid()) @db.Uuid
+  songId       String           @db.Uuid
+  inputAssetId String           @db.Uuid
+  kind         ProcessingKind   @default(SEPARATION)
+  status       ProcessingStatus @default(QUEUED)
+  progress     Int              @default(0)
+  attempt      Int              @default(1)
+  maxAttempts  Int              @default(3)
+  errorCode    String?          @db.VarChar(100)
+  errorMessage String?          @db.VarChar(2000)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  /// Set once the job for the current attempt is on the queue (outbox marker).
+  enqueuedAt   DateTime?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  song         Song             @relation(fields: [songId], references: [id], onDelete: Cascade)
+  inputAsset   AudioAsset       @relation(fields: [inputAssetId], references: [id], onDelete: Restrict)
+
+  @@index([songId, createdAt])
+  @@index([songId, kind, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Lyrics heard in a song's separated vocals, from the latest successful
+/// TRANSCRIPTION job. Offered as a lyrics option; timed to this audio.
+model VocalTranscript {
+  id        String   @id @default(uuid()) @db.Uuid
+  songId    String   @unique @db.Uuid
+  jobId     String   @db.Uuid
+  language  String?  @db.VarChar(20)
+  model     String   @db.VarChar(50)
+  /// [{ startMs, text }] in time order.
+  lines     Json
+  createdAt DateTime @default(now())
+  song      Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+}
+
+model YouTubeAcquisitionJob {
+  id                  String            @id @default(uuid()) @db.Uuid
+  songId              String            @unique @db.Uuid
+  status              AcquisitionStatus @default(QUEUED)
+  progress            Int               @default(0)
+  attempt             Int               @default(1)
+  maxAttempts         Int               @default(3)
+  permissionConfirmed Boolean           @default(false)
+  storageKey          String            @unique @db.VarChar(1024)
+  errorCode           String?           @db.VarChar(100)
+  errorMessage        String?           @db.VarChar(2000)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  /// Set once the job for the current attempt is on the queue (outbox marker).
+  enqueuedAt          DateTime?
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  song                Song              @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model Lyrics {
+  id               String       @id @default(uuid()) @db.Uuid
+  songId           String       @unique @db.Uuid
+  provider         String       @default("LRCLIB") @db.VarChar(50)
+  status           LyricsStatus
+  language         String?      @db.VarChar(20)
+  rawSyncedLyrics  String?      @db.Text
+  plainLyrics      String?      @db.Text
+  providerResponse Json?
+  /// Provider's id for the chosen lyrics (LRCLIB track id).
+  providerId       String?      @db.VarChar(50)
+  /// Display shift for this song's audio: positive shows lines later.
+  offsetMs         Int          @default(0)
+  fetchedAt        DateTime     @default(now())
+  song             Song         @relation(fields: [songId], references: [id], onDelete: Cascade)
+  lines            LyricsLine[]
+}
+
+model LyricsLine {
+  id          String @id @default(uuid()) @db.Uuid
+  lyricsId    String @db.Uuid
+  position    Int
+  timestampMs Int
+  text        String @db.Text
+  lyrics      Lyrics @relation(fields: [lyricsId], references: [id], onDelete: Cascade)
+
+  @@unique([lyricsId, position])
+  @@index([lyricsId, timestampMs])
+}
+
+model QueueItem {
+  id            String            @id @default(uuid()) @db.Uuid
+  partyId       String            @db.Uuid
+  songId        String            @db.Uuid
+  requestedById String            @db.Uuid
+  status        QueueItemStatus   @default(QUEUED)
+  position      Int
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  startedAt     DateTime?
+  endedAt       DateTime?
+  party         Party             @relation("PartyQueue", fields: [partyId], references: [id], onDelete: Cascade)
+  song          Song              @relation(fields: [songId], references: [id], onDelete: Restrict)
+  requestedBy   Participant       @relation(fields: [requestedById], references: [id], onDelete: Cascade)
+  singers       QueueItemSinger[]
+  currentOf     Party?            @relation("PartyCurrentItem")
+
+  @@index([partyId, status, position])
+  @@index([partyId, songId, status])
+  @@index([requestedById, status])
+}
+
+model QueueItemSinger {
+  queueItemId   String      @db.Uuid
+  participantId String      @db.Uuid
+  order         Int
+  queueItem     QueueItem   @relation(fields: [queueItemId], references: [id], onDelete: Cascade)
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([queueItemId, participantId])
+  @@index([participantId])
+}

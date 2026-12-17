@@ -1,0 +1,5 @@
+{
+  "name": "@karaoke/database",
+  "private": true,
+  "description": "Shared Prisma schema and migrations for the Karaoke platform"
+}

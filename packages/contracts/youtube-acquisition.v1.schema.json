@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://karaoke.local/contracts/youtube-acquisition.v1.schema.json",
+  "title": "Karaoke allowlisted YouTube acquisition job, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "acquisitionJobId", "songId", "videoId", "attempt", "maxAttempts", "storageKey"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "acquisitionJobId": { "type": "string", "format": "uuid" },
+    "songId": { "type": "string", "format": "uuid" },
+    "videoId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{11}$" },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "maxAttempts": { "type": "integer", "minimum": 1 },
+    "storageKey": { "type": "string", "pattern": "^original/youtube/[A-Za-z0-9_-]{11}/attempt-[1-9][0-9]*/source\\.flac$" }
+  }
+}

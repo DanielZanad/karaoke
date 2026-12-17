@@ -1,6 +1,6 @@
 # Karaoke
 
-A self-hosted karaoke platform that allows users to create collaborative singing sessions, search for songs, manage a shared queue, process audio to remove vocals, and display synchronized lyrics.
+A self-hosted karaoke platform that allows users to create collaborative singing sessions, use guests' smartphones as wireless microphones, search for songs, manage a shared queue, process audio to remove vocals, and display synchronized lyrics.
 
 ## Overview
 
@@ -8,7 +8,7 @@ Karaoke is a web-based application designed to provide a collaborative karaoke e
 
 The application processes uploaded audio files to separate vocals from instrumentals, retrieves synchronized lyrics, and provides tools to manually correct lyric timing when automatic synchronization is inaccurate.
 
-The host controls playback and party management, while guests interact through a mobile-friendly interface without requiring an account.
+The host controls playback and party management, while guests interact through a mobile-friendly interface without requiring an account. Guests can opt in to microphone capture on their phones and send their live audio through WebRTC to the host PC, where it is mixed with the instrumental and any host microphone input.
 
 ## Core Features
 
@@ -26,6 +26,15 @@ The host controls playback and party management, while guests interact through a
 - Support guest access without registration.
 - Display participants and their queued songs.
 - Provide host controls for queue management.
+
+### Wireless Microphones
+- Let guests joining through a room URL or QR code use their smartphones as wireless microphones.
+- Capture microphone input with `getUserMedia()` after explicit browser permission.
+- Provide enable/disable and mute/unmute controls plus permission, device, and connection status.
+- Transmit guest microphone streams from phone to host through WebRTC; guests do not play the music locally.
+- Mix instrumental audio, each guest microphone, and optional host microphone input in the host browser using the Web Audio API.
+- Provide independent microphone volumes and participant-level mute controls.
+- Target a reasonable number of simultaneous connections for the initial implementation.
 
 ### Collaborative Queue
 - Allow participants to add songs to the queue.
@@ -84,9 +93,11 @@ The host controls playback and party management, while guests interact through a
 | Backend | NestJS |
 | API | REST |
 | Real-Time Communication | Socket.IO |
+| Live Microphone Transport | WebRTC |
+| Host Browser Audio Mixing | Web Audio API, with AudioWorklet for custom processing when needed |
 | Database | PostgreSQL |
 | ORM | Prisma |
-| Background Jobs | BullMQ |
+| Background Jobs | Redis Streams (consumer groups) with an outbox-style reconciler |
 | Message Broker / Cache | Redis |
 | Audio Worker | Rust |
 | Async Runtime | Tokio |
@@ -101,36 +112,38 @@ The host controls playback and party management, while guests interact through a
 
 The application is built as a modular system with a clean/hexagonal NestJS backend. The API's domain and application logic are isolated from HTTP, persistence, queues, storage, real-time transports, and external providers. The frontend and Rust audio worker remain separate applications.
 
-The repository is being organized around the existing `web/api` location. The tree below describes the intended project structure; several components, including the frontend and audio worker, are planned rather than implemented yet.
+The architecture separates two audio paths:
+
+- **Offline audio processing:** the Rust worker uses FFmpeg and a Demucs Python subprocess to generate instrumental and vocal tracks.
+- **Live microphone audio:** guest browser microphones use WebRTC to stream to the host browser, where the Web Audio API mixes them with the instrumental and optional host microphone input for physical playback.
+
+The tree below describes the current project structure.
 
 ```text
 karaoke/
 ├── web/
-│   ├── client/                 # Planned React frontend
-│   └── api/                    # NestJS API (current starter)
+│   ├── client/                 # React + Vite player (minimal MVP)
+│   └── api/                    # NestJS API and the YouTube acquisition worker
 │       ├── src/
 │       │   ├── app/             # Domain entities, use cases, and ports
 │       │   └── infra/           # HTTP, Prisma, queues, storage, providers, realtime
 │       └── README.md            # Backend architecture and conventions
 │
 ├── workers/
-│   └── audio/                   # Planned Rust audio processing workspace
-│       ├── crates/
-│       │   ├── worker/          # Job orchestration
-│       │   ├── audio-core/      # Audio processing abstractions
-│       │   ├── audio-decoder/   # Audio decoding
-│       │   ├── audio-converter/ # Format conversion
-│       │   ├── vocal-separation/# Separation interface
-│       │   ├── demucs/          # Demucs subprocess integration
-│       │   └── storage/         # Processed asset management
+│   └── audio/                   # Rust audio worker (single crate)
+│       ├── src/main.rs          # Stream consumer, FFmpeg, separation engine, storage
+│       ├── src/protocol.rs      # Versioned job/status contracts and callback rules
 │       └── Cargo.toml
 │
 ├── packages/
-│   ├── shared/                  # Shared TypeScript contracts/types where useful
+│   ├── contracts/               # Versioned JSON Schemas + fixtures for API <-> workers
 │   └── database/                # Prisma schema and migrations
 │
-├── infrastructure/
-│   └── compose.yaml             # Planned local service orchestration
+├── infra/
+│   └── compose.yaml             # Local service orchestration (Postgres, Redis, API, workers, client)
+│
+├── scripts/
+│   └── smoke-audio.sh           # Upload -> process -> playable end-to-end check
 │
 └── README.md
 ```
@@ -149,11 +162,11 @@ REST controllers / Socket.IO gateways / queue handlers
              Domain rules   Application ports
                                  ^
                                  |
-               Prisma / BullMQ / storage / provider adapters
+               Prisma / Redis Streams / storage / provider adapters
 ```
 
 - **Domain and application (`web/api/src/app`):** Entities, value objects, use cases, and ports/contracts for repositories, storage, queues, and external providers. These should not depend on NestJS, Prisma, Redis, or transport-specific types.
-- **Infrastructure (`web/api/src/infra`):** NestJS HTTP controllers and DTOs, Socket.IO gateways, Prisma repositories and mappers, BullMQ integration, storage adapters, and the LRCLIB client.
+- **Infrastructure (`web/api/src/infra`):** NestJS HTTP controllers and DTOs, Socket.IO gateways, Prisma repositories and mappers, Redis Streams queue adapters, storage adapters, and the LRCLIB and YouTube clients.
 - **Composition root:** Nest modules wire application ports to concrete adapters. Controllers, gateways, and queue handlers stay thin and call use cases rather than implementing business rules themselves.
 - **Testing:** Domain rules and use cases are tested independently using plain unit tests and in-memory/fake ports; infrastructure and end-to-end behavior are tested at their boundaries.
 
@@ -267,7 +280,7 @@ NestJS API
 Queue adapter + versioned job contract
      |
      v
-Redis / BullMQ or an agreed worker transport
+Redis Streams (karaoke:audio:jobs:v1, consumer group karaoke-audio-workers)
      |
      v
 Rust Audio Worker
@@ -295,7 +308,7 @@ Source Separation
  Optional Storage       Karaoke Playback
 ```
 
-The API and Rust worker communicate through an explicit, versioned job and status contract. BullMQ is the planned API-side queue integration; before implementation, confirm that the Rust worker can consume the chosen queue protocol or select a compatible transport. The worker must not depend on NestJS internals.
+The API and Rust worker communicate through an explicit, versioned job and status contract (`packages/contracts`). Jobs travel over a Redis Stream consumer group; status comes back over authenticated HTTP callbacks whose `errorCode` tells the worker whether to acknowledge, report or retry. The API keeps an outbox marker per job and a reconciler re-dispatches jobs that never reached Redis and fails (then retries) jobs whose worker stopped sending heartbeats. The worker does not depend on NestJS internals.
 
 ### Rust Worker Responsibilities
 
@@ -371,9 +384,54 @@ A lyrics version contains synchronized lines with timestamps.
 
 Future implementations may support word-level synchronization for more precise karaoke highlighting.
 
+## Real-Time Microphone Architecture
+
+Guest smartphones act as wireless microphones while the host PC remains the audio output and mixing authority.
+
+```text
+Guest phone microphone
+        |
+        v
+ getUserMedia() + mobile browser
+        |
+        v
+ WebRTC peer connection
+        |
+        v
+ Host browser
+        |
+        +--> WebRTC incoming stream
+        |
+        +--> Individual gain/mute/audio processing chain
+        |
+        v
+ Web Audio API mixer
+        |       Host microphone (optional)
+        +------- Instrumental track
+        |
+        v
+ Host PC speakers / TV / sound system
+```
+
+Each guest establishes a direct guest-to-host WebRTC connection. The browser requests explicit microphone permission and should expose enable, disable, mute, and unmute controls along with permission, device, and connection status.
+
+The host browser receives each participant's stream, creates an independent Web Audio API processing chain, and mixes the streams with the instrumental track and optional host microphone. Independent volume controls and participant-level mute controls should be available. AudioWorklet can be considered for custom processing where a gain stage or built-in browser processing is insufficient.
+
+### Audio Quality and Limitations
+
+- Microphone capture requires HTTPS and explicit browser permission.
+- Mobile browsers can suspend capture when the app is backgrounded or the device is locked.
+- Browser echo cancellation, noise suppression, and automatic gain control should be enabled where supported.
+- Headphones are recommended to reduce acoustic feedback from room speakers.
+- Network conditions can introduce latency and differences between participant streams; the host mixer should handle these as independent sources.
+- The initial implementation targets a reasonable number of simultaneous participants rather than unlimited WebRTC connections.
+- STUN is needed for typical peer discovery, and TURN infrastructure may be needed when direct peer-to-peer connectivity is blocked or constrained by firewalls and NAT. Both are planned operational dependencies for reliable coverage across network environments.
+
+A media server such as LiveKit or mediasoup may be considered for future scale or more sophisticated topologies, but it is not required for the initial host-browser mixer.
+
 ## Real-Time Communication
 
-Socket.IO is used to synchronize party state between the host and connected guests.
+Socket.IO is used to synchronize party state and coordinate WebRTC signaling between the host and connected guests.
 
 The host device acts as the authoritative playback source.
 
@@ -388,6 +446,10 @@ The backend broadcasts events such as:
 - `playback:paused`
 - `playback:seeked`
 - `playback:completed`
+
+For wireless microphones, Socket.IO is used exclusively for signaling and connection coordination. It carries WebRTC SDP offers/answers and ICE candidates, participant microphone state, and room coordination; raw microphone audio must not be transmitted over Socket.IO.
+
+WebRTC transports guest microphone audio directly to the host peer. The host browser performs final mixing and does not route live microphone media through the NestJS API, Redis, or Rust worker.
 
 Playback events should contain timestamps and position information to allow clients to reconstruct the current playback state.
 
@@ -410,44 +472,63 @@ Playback events should contain timestamps and position information to allow clie
 The roadmap is ordered around delivering the complete karaoke experience early: first make one uploaded song playable with an instrumental and lyrics, then make that experience collaborative, and finally harden it for self-hosted use. Each phase should end with its stated end-to-end outcome working before the next phase expands the product.
 
 ### Phase 0 — Foundation and Contracts
-- [ ] Initialize the monorepo layout for `web/client`, `web/api`, `workers/audio`, and shared packages.
-- [ ] Configure the React frontend and NestJS API using the documented clean/hexagonal boundaries.
-- [ ] Initialize the Rust workspace and establish how it is built and run locally.
-- [ ] Set up PostgreSQL, Prisma migrations, Redis, environment configuration, and local Docker Compose services.
-- [ ] Define and version the API-to-worker job and status contract; verify the Rust worker can use the selected queue protocol or agree on a compatible transport.
-- [ ] Establish focused unit, adapter, and end-to-end test conventions for the applications and their integration boundaries.
+- [x] Initialize the monorepo layout for `web/client`, `web/api`, `workers/audio`, and shared packages.
+- [x] Configure the React frontend and NestJS API using the documented clean/hexagonal boundaries.
+- [x] Initialize the Rust workspace and establish how it is built and run locally.
+- [x] Set up PostgreSQL, Prisma migrations, Redis, environment configuration, and local Docker Compose services.
+- [x] Define and version the API-to-worker job and status contract; verify the Rust worker can use the selected queue protocol or agree on a compatible transport.
+- [x] Establish focused unit, adapter, and end-to-end test conventions for the applications and their integration boundaries.
 
 **Milestone:** A developer can start the required services locally, run the API and worker, and verify the agreed job contract with a test job.
 
 ### Phase 1 — Single-Song Karaoke Flow
-- [ ] Implement song metadata and a personal library for user-uploaded audio.
-- [ ] Add upload validation, original-file storage, and processing-job status in the API.
-- [ ] Implement Rust job consumption, lifecycle handling, temporary-file management, and failure reporting.
-- [ ] Integrate FFmpeg for audio validation and normalization.
-- [ ] Implement the vocal-separation abstraction and Demucs subprocess integration.
-- [ ] Generate and store the instrumental and isolated vocal tracks; avoid redundant processing through caching.
-- [ ] Integrate LRCLIB lookup and implement LRC parsing and line synchronization.
-- [ ] Build the basic player for instrumental playback with synchronized lyric highlighting.
-- [ ] Verify the API, queue transport, worker, storage, and frontend together with an end-to-end test.
+- [x] Search video metadata through the YouTube Data API and normalize title, channel, duration, thumbnail, video ID, and source URL.
+- [x] Keep discovery separate from media acquisition. Require an explicit permission attestation and an allowlisted YouTube channel ID before acquisition; never accept arbitrary URLs or playlists.
+- [x] Acquire permitted YouTube audio asynchronously with `yt-dlp`, pipe it through FFmpeg to bounded FLAC output, persist it, and track acquisition status. Keep user audio upload as an alternate permitted source.
+- [x] Persist songs, acquired/uploaded audio assets, lyrics, processing jobs, retries, and worker status callbacks.
+- [x] Retrieve LRCLIB lyrics and parse synchronized LRC lines.
+- [x] Implement the Rust audio worker and its Redis Streams consumer for offline processing.
+- [x] Validate/decode and normalize acquired or uploaded audio with FFmpeg in the Rust worker.
+- [x] Implement the vocal-separation abstraction and Demucs subprocess integration.
+- [x] Generate and store instrumental and isolated vocal tracks in attempt-scoped storage paths.
+- [x] Reuse completed processed assets for equivalent content rather than enqueueing duplicate work.
+- [x] Build the basic player for instrumental playback with synchronized lyric highlighting.
+- [ ] Verify the complete acquisition/upload → Rust processing → asset storage → playback flow end to end (`scripts/smoke-audio.sh` is ready; run it against the Docker stack with Demucs).
 
-**Milestone:** A user can upload an audio file they are permitted to use, see processing status, and play the resulting instrumental with synchronized lyrics on one device.
+**Progress:** The API, YouTube acquisition worker, and Rust FFmpeg/Demucs worker image are implemented. A synthetic permitted WAV was uploaded, processed, and verified with instrumental/vocal assets. Live YouTube acquisition and frontend playback remain unverified/incomplete. Only acquire content you are authorized to download and process and where the platform's terms permit the method.
 
 ### Phase 2 — Collaborative Party MVP
-- [ ] Implement party creation, lifecycle, unique room codes, and QR-code join links.
-- [ ] Support guest access without accounts and identify participants within a party.
-- [ ] Display participants and their queued songs.
-- [ ] Build queue actions: add, remove own requests, host reorder/remove/skip, singer associations, and duplicate or per-participant limits.
-- [ ] Integrate Socket.IO for participant, queue, and playback updates.
-- [ ] Implement host playback controls and authoritative playback state.
-- [ ] Handle client reconnects by restoring current party, queue, and playback state.
-- [ ] Test the host-and-guest flow across multiple clients.
+- [x] Implement party creation, lifecycle, unique room codes, and QR-code join links (API returns `joinUrl`; the client renders the QR code).
+- [x] Support guest access without accounts and identify participants within a party.
+- [ ] Display participants and their queued songs (API snapshot and events done; frontend pending).
+- [x] Build queue actions: add, remove own requests, host reorder/remove/skip, singer associations, and duplicate or per-participant limits.
+- [x] Integrate Socket.IO for participant, queue, and playback updates.
+- [x] Implement host playback controls and authoritative playback state.
+- [x] Handle client reconnects by restoring current party, queue, and playback state.
+- [ ] Test the host-and-guest flow across multiple clients (API e2e with HTTP + Socket.IO clients passes; multi-device frontend test pending).
 
 **Milestone:** A host and guests on separate devices can join a party, manage the shared queue, and stay synchronized while a song plays.
 
-### Phase 3 — Reliability and Self-Hosted Release
+**Progress:** The backend for this phase is implemented: host accounts, parties with room codes and join URLs, guest participant tokens, the collaborative queue, host-authoritative playback state, and the `/parties` Socket.IO namespace with snapshots on reconnect. See [`web/api/README.md`](web/api/README.md#phase-2-implemented-collaborative-party-api). The frontend screens are still to be built.
+
+### Phase 3 — Wireless Microphones
+- [x] Implement HTTPS guest microphone capture with `getUserMedia()` and explicit permission requests.
+- [x] Add enable/disable, mute/unmute, permission, device, and connection status controls for mobile browsers.
+- [x] Establish direct guest-to-host WebRTC peer connections using Socket.IO for signaling only.
+- [x] Exchange SDP offers/answers and ICE candidates through the party signaling channel.
+- [ ] Configure and test STUN, with TURN fallback for restricted networks. *(Configurable STUN/TURN with time-limited coturn credentials and an optional `turn` compose profile are in place; not yet tested on a restricted network.)*
+- [x] Receive guest streams in the host browser and create independent Web Audio API processing chains.
+- [x] Mix the instrumental, guest microphones, and optional host microphone into host PC output.
+- [x] Add independent participant volume, mute, and host-side microphone management controls.
+- [x] Handle disconnections, reconnects, failed ICE negotiation, and mobile background/lock limitations.
+- [ ] Test echo, latency, mobile browser behavior, and multiple simultaneous guest microphones across different devices and networks. *(Needs real phones; see the checklist in `web/client/README.md`.)*
+
+**Milestone:** A host and multiple guests on separate smartphones can join a party, enable their microphones, and have their voices mixed live with the instrumental through the host PC speakers. Raw audio is carried by WebRTC rather than Socket.IO, and the offline Rust/FFmpeg/Demucs pipeline remains unchanged.
+
+### Phase 4 — Reliability and Self-Hosted Release
 - [ ] Enforce host/guest authorization and validate all API and real-time actions against party membership and role.
-- [ ] Harden uploads with file-size/type limits, safe storage paths, and clear failure responses.
-- [ ] Make job dispatch and processing resilient to retries, duplicate delivery, worker restarts, and unavailable dependencies.
+- [x] Harden uploads with file-size/type limits, safe storage paths, and clear failure responses.
+- [x] Make job dispatch and processing resilient to retries, duplicate delivery, worker restarts, and unavailable dependencies.
 - [ ] Add health checks, useful structured logs, and operational visibility for API and worker failures.
 - [ ] Configure storage paths and retention/cleanup for originals, temporary files, and processed assets.
 - [ ] Document configuration, startup, upgrades, backups, and recovery for a self-hosted deployment.
@@ -455,7 +536,7 @@ The roadmap is ordered around delivering the complete karaoke experience early: 
 
 **Milestone:** A fresh self-hosted installation can run the complete host/guest karaoke flow and recover predictably from common service or job failures.
 
-### Phase 4 — Lyrics Editor
+### Phase 5 — Lyrics Editor
 - [ ] Build the lyrics synchronization interface and audio timeline.
 - [ ] Allow users to select lyric lines and adjust timestamps using playback position.
 - [ ] Add keyboard shortcuts and real-time synchronization preview.
@@ -464,7 +545,7 @@ The roadmap is ordered around delivering the complete karaoke experience early: 
 
 **Milestone:** A user can correct lyric timing, preview the result, save a version, and restore an earlier version without losing the original lyrics.
 
-### Phase 5 — Advanced Features
+### Phase 6 — Advanced Features
 - [ ] Community-contributed lyrics corrections.
 - [ ] Word-level lyrics synchronization.
 - [ ] Adjustable vocal volume.
@@ -480,9 +561,7 @@ The roadmap is ordered around delivering the complete karaoke experience early: 
 
 External music services may be integrated for song discovery and metadata retrieval.
 
-YouTube and Spotify can be considered as metadata and discovery providers, subject to their respective developer policies.
-
-Audio playback, downloading, and vocal separation must rely on sources that explicitly permit those operations. Streaming platform audio should not be extracted or redistributed.
+YouTube Data API is used for discovery and metadata only. The optional YouTube acquisition worker is restricted to video IDs whose channel IDs are configured by the self-host owner, and it requires an explicit permission attestation. For private, non-commercial use on your own server, the owner can turn the channel allowlist off with `YOUTUBE_ALLOW_ANY_CHANNEL=true`; the per-song attestation stays, and responsibility for what is downloaded is the owner's (yt-dlp is a downloader, not a license, and downloading may breach the platform's terms). This technical allowlist is not a legal determination: only acquire content the operator is authorized to download/process and when the platform's terms permit that method. Do not fetch arbitrary streaming-platform audio or redistribute acquired content.
 
 ### Audio Processing Scalability
 
@@ -501,6 +580,7 @@ A storage abstraction should support both local development and S3-compatible st
 The primary goals of the project are:
 
 - Build a collaborative, self-hosted karaoke experience.
+- Support guests' smartphones as wireless microphones and mix live audio with the instrumental at the host PC.
 - Explore real-time communication and distributed application architecture.
 - Develop a Rust-based audio processing pipeline.
 - Integrate AI-based audio source separation through Demucs.

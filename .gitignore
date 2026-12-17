@@ -1,0 +1,20 @@
+# Runtime dependencies and build output
+node_modules/
+**/node_modules/
+**/dist/
+**/target/
+**/coverage/
+**/*.tsbuildinfo
+
+# Local configuration and telemetry credentials
+.env
+.env.*.local
+
+# Local uploaded media and generated assets
+/storage/
+
+mvp.md
+
+# Python bytecode
+__pycache__/
+*.pyc

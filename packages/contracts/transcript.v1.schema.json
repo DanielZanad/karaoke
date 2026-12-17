@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://karaoke.local/contracts/transcript.v1.schema.json",
+  "title": "Vocal transcript written by transcribe-vocals jobs, version 1",
+  "description": "Lyric lines heard in a separated vocal track, timed to that audio (no offset needed).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "language",
+    "model",
+    "lines"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 20
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+    },
+    "lines": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startMs",
+          "text"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400000
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}

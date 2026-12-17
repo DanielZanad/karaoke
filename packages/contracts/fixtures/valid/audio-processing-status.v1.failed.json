@@ -1,0 +1,1 @@
+{ "contractVersion": 1, "attempt": 2, "status": "FAILED", "progress": 40, "errorCode": "DEMUCS_FAILED", "errorMessage": "Demucs exited with status 1" }

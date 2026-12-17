@@ -1,0 +1,11 @@
+{
+  "contractVersion": 1,
+  "language": "en",
+  "model": "small",
+  "lines": [
+    {
+      "startMs": -5,
+      "text": "x"
+    }
+  ]
+}

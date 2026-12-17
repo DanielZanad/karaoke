@@ -1,0 +1,315 @@
+import type { LyricsLine } from './lyrics';
+
+export const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+
+export interface Session {
+  accessToken: string;
+  expiresAt: string;
+  user: { id: string; email: string; displayName: string };
+}
+
+export interface ProcessingJob {
+  id: string;
+  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  progress: number;
+  attempt: number;
+  maxAttempts: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+export interface Song {
+  id: string;
+  title: string;
+  artist: string | null;
+  durationMs: number | null;
+  thumbnailUrl: string | null;
+  playback: 'READY' | 'DOWNLOADING' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'NO_AUDIO';
+  processingJobs: ProcessingJob[];
+  /** Set for songs added from YouTube. */
+  acquisition: ProcessingJob | null;
+}
+
+export interface SongSearchCandidate {
+  provider: string;
+  providerId: string;
+  providerAccountId: string | null;
+  title: string;
+  /** Channel name for YouTube results. */
+  artist: string;
+  durationMs: number | null;
+  thumbnailUrl: string | null;
+  sourceUrl: string;
+  /** From a channel the server operator allowlisted for acquisition. */
+  acquirable: boolean;
+  /** Already in the library. */
+  songId: string | null;
+  acquisitionStatus: ProcessingJob['status'] | null;
+}
+
+export interface AcquisitionStarted {
+  duplicate: boolean;
+  songId: string;
+  acquisition: { id: string; status: ProcessingJob['status'] };
+}
+
+export interface PartyInfo {
+  id: string;
+  roomCode: string;
+  name: string;
+  status: 'OPEN' | 'CLOSED';
+  /** Set only when the server has PUBLIC_CLIENT_URL; see `useJoinLink`. */
+  joinUrl?: string | null;
+}
+
+export interface Participant {
+  id: string;
+  displayName: string;
+  role: 'HOST' | 'GUEST';
+  status: 'ACTIVE' | 'DISCONNECTED' | 'LEFT';
+}
+
+export interface QueueItem {
+  id: string;
+  status: 'QUEUED' | 'PLAYING' | 'PLAYED' | 'SKIPPED' | 'REMOVED';
+  position: number;
+  requestedById: string;
+  singerIds: string[];
+  song: {
+    id: string;
+    title: string;
+    artist: string | null;
+    durationMs: number | null;
+    thumbnailUrl: string | null;
+    playable: boolean;
+    processing: boolean;
+  };
+}
+
+export interface Playback {
+  status: 'IDLE' | 'PLAYING' | 'PAUSED';
+  queueItemId: string | null;
+  positionMs: number;
+  updatedAt: string;
+  version: number;
+  serverTime: string;
+}
+
+export interface PartySnapshot {
+  party: PartyInfo;
+  self: Participant;
+  participants: Participant[];
+  queue: QueueItem[];
+  playback: Playback;
+}
+
+export interface PartySession {
+  party: PartyInfo;
+  participant: Participant;
+  participantToken: string;
+}
+
+export interface Lyrics {
+  status: 'SYNCED' | 'UNSYNCED' | 'NOT_FOUND';
+  plainLyrics: string | null;
+  lines: LyricsLine[];
+  /** Provider id of the version in use. */
+  providerId: string | null;
+  /** Timing shift for this song's audio: positive shows lines later. */
+  offsetMs: number;
+}
+
+export interface LyricsCandidate {
+  id: string;
+  trackName: string;
+  artistName: string;
+  albumName: string | null;
+  durationSeconds: number | null;
+  synced: boolean;
+  instrumental: boolean;
+  firstLineMs: number | null;
+  preview: string[];
+  selected: boolean;
+}
+
+/**
+ * Lyrics transcribed from the song's separated vocals. UNAVAILABLE until the
+ * vocals exist; the finished transcript is `candidate` (id `transcript`).
+ */
+export interface Transcription {
+  status: 'UNAVAILABLE' | 'NONE' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  jobId: string | null;
+  progress: number;
+  errorMessage: string | null;
+  language: string | null;
+  candidate: LyricsCandidate | null;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly errorCode: string | undefined,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export class ApiClient {
+  constructor(private readonly token: string | null) {}
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    if (this.token) headers.set('authorization', `Bearer ${this.token}`);
+    if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
+    const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    const body = (await response.json().catch(() => null)) as
+      | (T & { message?: string | string[]; errorCode?: string })
+      | null;
+    if (!response.ok) {
+      const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+      throw new ApiError(response.status, body?.errorCode, message ?? `Request failed (${response.status})`);
+    }
+    return body as T;
+  }
+
+  login(email: string, password: string) {
+    return this.request<Session>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  }
+
+  register(email: string, displayName: string, password: string) {
+    return this.request<Session>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, displayName, password }),
+    });
+  }
+
+  upload(form: FormData) {
+    return this.request<{ duplicate: boolean; song: Song }>('/songs/uploads', {
+      method: 'POST',
+      body: form,
+    });
+  }
+
+  song(id: string) {
+    return this.request<Song>(`/songs/${encodeURIComponent(id)}`);
+  }
+
+  lyrics(id: string) {
+    return this.request<Lyrics>(`/songs/${encodeURIComponent(id)}/lyrics`);
+  }
+
+  /** Up to six lyrics versions; `query` overrides the search text. */
+  lyricsCandidates(id: string, query?: string) {
+    const params = query?.trim() ? `?${new URLSearchParams({ q: query.trim() })}` : '';
+    return this.request<{ songDurationMs: number | null; candidates: LyricsCandidate[] }>(
+      `/songs/${encodeURIComponent(id)}/lyrics/candidates${params}`,
+    );
+  }
+
+  selectLyrics(id: string, candidateId: string) {
+    return this.request<Lyrics>(`/songs/${encodeURIComponent(id)}/lyrics/select`, {
+      method: 'POST',
+      body: JSON.stringify({ candidateId }),
+    });
+  }
+
+  transcription(id: string) {
+    return this.request<Transcription>(`/songs/${encodeURIComponent(id)}/lyrics/transcription`);
+  }
+
+  /** Starts transcribing the vocals (or returns the run in progress). */
+  transcribeLyrics(id: string) {
+    return this.request<Transcription>(`/songs/${encodeURIComponent(id)}/lyrics/transcription`, {
+      method: 'POST',
+    });
+  }
+
+  setLyricsOffset(id: string, offsetMs: number) {
+    return this.request<Lyrics>(`/songs/${encodeURIComponent(id)}/lyrics/offset`, {
+      method: 'PUT',
+      body: JSON.stringify({ offsetMs }),
+    });
+  }
+
+  async assetUrl(id: string, role: 'instrumental' | 'vocals' | 'original') {
+    const { url } = await this.request<{ url: string }>(
+      `/songs/${encodeURIComponent(id)}/assets/${role}/url`,
+    );
+    return `${API_URL}${url}`;
+  }
+
+  searchSongs(query: string, pageToken?: string) {
+    const params = new URLSearchParams({ q: query, limit: '12' });
+    if (pageToken) params.set('pageToken', pageToken);
+    return this.request<{ results: SongSearchCandidate[]; nextPageToken: string | null }>(
+      `/songs/search?${params}`,
+    );
+  }
+
+  /** Downloads an allowlisted YouTube video's audio, then separates vocals. */
+  addFromYouTube(videoId: string) {
+    return this.request<AcquisitionStarted>(`/songs/youtube/${encodeURIComponent(videoId)}/acquisitions`, {
+      method: 'POST',
+      body: JSON.stringify({ permissionConfirmed: true }),
+    });
+  }
+
+  retryAcquisition(jobId: string) {
+    return this.request<unknown>(`/songs/acquisitions/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+  }
+
+  createParty(name: string) {
+    return this.request<PartySession>('/parties', { method: 'POST', body: JSON.stringify({ name }) });
+  }
+
+  hostSession(partyId: string) {
+    return this.request<PartySession>(`/parties/${encodeURIComponent(partyId)}/host-session`, {
+      method: 'POST',
+    });
+  }
+
+  previewParty(roomCode: string) {
+    return this.request<{ party: PartyInfo; participantCount: number }>(
+      `/parties/by-code/${encodeURIComponent(roomCode)}`,
+    );
+  }
+
+  joinParty(roomCode: string, displayName: string) {
+    return this.request<PartySession>(`/parties/by-code/${encodeURIComponent(roomCode)}/join`, {
+      method: 'POST',
+      body: JSON.stringify({ displayName }),
+    });
+  }
+
+  leaveParty(partyId: string) {
+    return this.request<unknown>(`/parties/${encodeURIComponent(partyId)}/leave`, { method: 'POST' });
+  }
+
+  addToQueue(partyId: string, songId: string) {
+    return this.request<{ item: QueueItem }>(`/parties/${encodeURIComponent(partyId)}/queue`, {
+      method: 'POST',
+      body: JSON.stringify({ songId }),
+    });
+  }
+
+  playback(partyId: string, action: 'play' | 'pause' | 'seek' | 'skip' | 'complete', body: object = {}) {
+    return this.request<{ playback: Playback }>(
+      `/parties/${encodeURIComponent(partyId)}/playback/${action}`,
+      { method: 'POST', body: JSON.stringify(body) },
+    );
+  }
+
+  rtcConfig(partyId: string) {
+    return this.request<{ iceServers: RTCIceServer[] }>(`/parties/${encodeURIComponent(partyId)}/rtc-config`);
+  }
+
+  retry(jobId: string) {
+    return this.request<{ job: ProcessingJob }>(`/processing/jobs/${encodeURIComponent(jobId)}/retry`, {
+      method: 'POST',
+    });
+  }
+}

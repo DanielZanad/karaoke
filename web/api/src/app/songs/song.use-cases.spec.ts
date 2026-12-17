@@ -1,0 +1,263 @@
+import type { ProviderLyrics } from './song.ports.js';
+import { makeSongs, wav } from './song.test-support.js';
+
+function entry(
+  id: string | null,
+  fields: Partial<ProviderLyrics> = {},
+): ProviderLyrics {
+  return {
+    id,
+    trackName: 'Song',
+    artistName: 'Artist',
+    albumName: 'Album',
+    durationSeconds: 157,
+    language: null,
+    syncedLyrics: null,
+    plainLyrics: null,
+    instrumental: false,
+    providerResponse: { id },
+    ...fields,
+  };
+}
+
+describe('SongUseCases', () => {
+  it('validates uploads before storing anything', async () => {
+    const env = makeSongs();
+    await expect(
+      env.songs.uploadSong(null, {
+        title: 'x',
+        permissionConfirmed: false,
+        buffer: wav(),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_AUDIO_UPLOAD' });
+    await expect(
+      env.songs.uploadSong(null, {
+        title: 'x',
+        permissionConfirmed: true,
+        buffer: Buffer.from('not audio at all'),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_AUDIO_UPLOAD' });
+    await expect(
+      env.songs.uploadSong(null, {
+        title: 'x',
+        permissionConfirmed: true,
+        metadataProvider: 'youtube',
+        sourceId: 'abc',
+        sourceUrl: 'https://youtube.com',
+        buffer: wav(),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_AUDIO_UPLOAD' });
+    expect(env.storage.files.size).toBe(0);
+  });
+
+  it('stores originals as READY with attribution and reuses identical audio', async () => {
+    const env = makeSongs();
+    const first = await env.upload();
+    expect(first.duplicate).toBe(false);
+    expect(first.song.addedByUserId).toBe('user-1');
+    expect(first.song.audioAssets[0]).toMatchObject({
+      role: 'ORIGINAL',
+      status: 'READY',
+    });
+    const second = await env.upload();
+    expect(second).toMatchObject({
+      duplicate: true,
+      song: { id: first.song.id },
+    });
+    expect(env.audioJobs).toHaveLength(1);
+  });
+
+  it('retries the failed job of a duplicate upload', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    await env.processing.handleWorkerStatus(song.jobs[0].id, {
+      status: 'FAILED',
+      attempt: 1,
+      errorCode: 'INVALID_AUDIO',
+      errorMessage: 'bad',
+    });
+    const again = await env.upload();
+    expect(again.song.jobs[0]).toMatchObject({ status: 'QUEUED', attempt: 2 });
+  });
+
+  it('reuses an already stored object and only deletes files it created', async () => {
+    const env = makeSongs();
+    const failing = vi
+      .spyOn(env.repository, 'createUploadedSong')
+      .mockRejectedValueOnce(new Error('db down'));
+    await expect(env.upload()).rejects.toThrow('db down');
+    expect(env.storage.files.size).toBe(0);
+    failing.mockRestore();
+
+    // An orphan left by a crash between write and insert is adopted, not deleted.
+    const first = await env.upload();
+    const key = first.song.audioAssets[0].storageKey;
+    env.repository.songs.clear();
+    env.repository.assets.clear();
+    env.repository.jobs.clear();
+    const adopted = await env.upload();
+    expect(adopted.duplicate).toBe(false);
+    expect(adopted.song.audioAssets[0].storageKey).toBe(key);
+    expect(env.storage.files.has(key)).toBe(true);
+  });
+
+  it('serves READY assets only', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    await expect(
+      env.songs.findAsset(song.id, 'instrumental'),
+    ).rejects.toMatchObject({
+      code: 'SONG_NOT_FOUND',
+    });
+    const opened = await env.songs.openAsset(song.id, 'original');
+    expect(opened.extension).toBe('wav');
+  });
+
+  it('fetches lyrics on first read, caches them, and stores instrumentals as NOT_FOUND', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    env.lyricsProvider.find.mockResolvedValueOnce({
+      language: 'en',
+      syncedLyrics: '[00:01.00]Hello\n[00:03.00]World',
+      plainLyrics: 'Hello\nWorld',
+      instrumental: false,
+      providerResponse: {},
+    } as never);
+    const lyrics = await env.songs.getLyrics(song.id);
+    expect(lyrics.status).toBe('SYNCED');
+    expect(lyrics.lines.map((line) => line.text)).toEqual(['Hello', 'World']);
+    await env.songs.getLyrics(song.id);
+    expect(env.lyricsProvider.find).toHaveBeenCalledTimes(1);
+
+    env.lyricsProvider.find.mockResolvedValueOnce({
+      language: null,
+      syncedLyrics: null,
+      plainLyrics: null,
+      instrumental: true,
+      providerResponse: {},
+    } as never);
+    expect((await env.songs.refreshLyrics(song.id)).status).toBe('NOT_FOUND');
+  });
+
+  it('offers up to six lyrics candidates with previews and the current choice', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    env.lyricsProvider.find.mockResolvedValueOnce(
+      entry('7', { syncedLyrics: '[00:01.00]Current' }),
+    );
+    await env.songs.getLyrics(song.id);
+    env.lyricsProvider.search.mockResolvedValueOnce([
+      entry('7', {
+        syncedLyrics:
+          '[00:00.00]Song - Artist\n[00:00.50]Produced by：Someone\n[00:04.13]First\n[00:07.00]Second\n[00:09.00]Third\n[00:11.00]Fourth',
+      }),
+      entry('8', {
+        plainLyrics: 'Plain one\n\nPlain two',
+        durationSeconds: 162,
+      }),
+      entry(null),
+      ...['9', '10', '11', '12', '13'].map((id) => entry(id)),
+    ]);
+    const result = await env.songs.lyricsCandidates(song.id, '  artist song ');
+    expect(env.lyricsProvider.search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: 'artist song' }),
+      6,
+    );
+    expect(result.candidates).toHaveLength(6);
+    expect(result.candidates[0]).toMatchObject({
+      id: '7',
+      selected: true,
+      synced: true,
+      firstLineMs: 4_130,
+      preview: ['First', 'Second', 'Third'],
+    });
+    expect(result.candidates[1]).toMatchObject({
+      id: '8',
+      selected: false,
+      synced: false,
+      firstLineMs: null,
+      durationSeconds: 162,
+      preview: ['Plain one', 'Plain two'],
+    });
+    await expect(
+      env.songs.lyricsCandidates(song.id, 'a'),
+    ).rejects.toMatchObject({
+      code: 'INVALID_LYRICS_REQUEST',
+    });
+  });
+
+  it('switches to a chosen candidate and resets the timing shift', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    env.lyricsProvider.find.mockResolvedValueOnce(
+      entry('7', { syncedLyrics: '[00:01.00]Old' }),
+    );
+    await env.songs.getLyrics(song.id);
+    expect((await env.songs.setLyricsOffset(song.id, 4_800)).offsetMs).toBe(
+      4_800,
+    );
+
+    await expect(env.songs.selectLyrics(song.id, 42)).rejects.toMatchObject({
+      code: 'INVALID_LYRICS_REQUEST',
+    });
+    await expect(env.songs.selectLyrics(song.id, '../x')).rejects.toMatchObject(
+      {
+        code: 'INVALID_LYRICS_REQUEST',
+      },
+    );
+    await expect(env.songs.selectLyrics(song.id, '404')).rejects.toMatchObject({
+      code: 'LYRICS_CANDIDATE_NOT_FOUND',
+    });
+    env.lyricsProvider.getById.mockResolvedValueOnce(
+      entry('9', { syncedLyrics: '[00:05.00]New' }),
+    );
+    const chosen = await env.songs.selectLyrics(song.id, '9');
+    expect(env.lyricsProvider.getById).toHaveBeenLastCalledWith('9');
+    expect(chosen).toMatchObject({
+      status: 'SYNCED',
+      providerId: '9',
+      offsetMs: 0,
+    });
+    expect(chosen.lines.map((line) => line.text)).toEqual(['New']);
+  });
+
+  it('validates and stores the lyrics timing shift', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    await expect(env.songs.setLyricsOffset(song.id, 100)).rejects.toMatchObject(
+      {
+        code: 'LYRICS_NOT_FOUND',
+      },
+    );
+    env.lyricsProvider.find.mockResolvedValueOnce(
+      entry('7', { syncedLyrics: '[00:01.00]Line' }),
+    );
+    await env.songs.getLyrics(song.id);
+    for (const bad of [1.5, '100', 120_001, -120_001, null])
+      await expect(
+        env.songs.setLyricsOffset(song.id, bad),
+      ).rejects.toMatchObject({
+        code: 'INVALID_LYRICS_REQUEST',
+      });
+    expect((await env.songs.setLyricsOffset(song.id, -2_500)).offsetMs).toBe(
+      -2_500,
+    );
+    expect((await env.songs.getLyrics(song.id)).offsetMs).toBe(-2_500);
+  });
+
+  it('validates search queries and page tokens', async () => {
+    const env = makeSongs();
+    await expect(env.songs.searchSongs('a')).rejects.toMatchObject({
+      code: 'INVALID_SEARCH_QUERY',
+    });
+    await expect(
+      env.songs.searchSongs('hello', 10, 'bad token!'),
+    ).rejects.toMatchObject({
+      code: 'INVALID_SEARCH_QUERY',
+    });
+    await expect(env.songs.searchSongs('hello')).resolves.toEqual({
+      results: [],
+      nextPageToken: null,
+    });
+  });
+});

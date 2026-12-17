@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://karaoke.local/contracts/audio-processing-status.v1.schema.json",
+  "title": "Karaoke audio processing status callback, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "attempt",
+    "status",
+    "progress"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED"
+      ]
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_]{1,100}$"
+    },
+    "errorMessage": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "storageKey",
+          "mimeType",
+          "sizeBytes",
+          "checksum"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "INSTRUMENTAL",
+              "VOCALS",
+              "TRANSCRIPT"
+            ]
+          },
+          "storageKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mimeType": {
+            "enum": [
+              "audio/wav",
+              "application/json"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "checksum": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "description": "TRANSCRIPT outputs are application/json; audio outputs are audio/wav.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "role": {
+                  "const": "TRANSCRIPT"
+                }
+              },
+              "type": "object"
+            },
+            "then": {
+              "properties": {
+                "mimeType": {
+                  "const": "application/json"
+                }
+              },
+              "type": "object"
+            },
+            "else": {
+              "properties": {
+                "mimeType": {
+                  "const": "audio/wav"
+                }
+              },
+              "type": "object"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SUCCEEDED"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "required": [
+          "outputs"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "FAILED"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "required": [
+          "errorCode",
+          "errorMessage"
+        ]
+      }
+    }
+  ]
+}

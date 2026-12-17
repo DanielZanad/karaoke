@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://karaoke.local/contracts/youtube-acquisition-status.v1.schema.json",
+  "title": "Karaoke YouTube acquisition status callback, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "attempt",
+    "status",
+    "progress"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED"
+      ]
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "videoId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{11}$",
+      "description": "Echo of the job's video ID; the API rejects a RUNNING callback for a different video."
+    },
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_]{1,100}$"
+    },
+    "errorMessage": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "storageKey",
+        "mimeType",
+        "sizeBytes",
+        "checksum"
+      ],
+      "properties": {
+        "storageKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mimeType": {
+          "const": "audio/flac"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checksum": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SUCCEEDED"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "output"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "FAILED"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "errorCode",
+          "errorMessage"
+        ]
+      }
+    }
+  ]
+}

@@ -8,8 +8,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-karaoke}
       POSTGRES_USER: ${POSTGRES_USER:-karaoke}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-karaoke}
+    # Published on loopback only, for local development tools.
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,9 +22,16 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    # REDIS_PASSWORD enables `requirepass`; set it for any shared host.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -32,11 +40,34 @@ services:
       timeout: 5s
       retries: 20
 
-  api:
-    profiles: ["app"]
+  storage-init:
+    profiles: ["app", "worker"]
+    image: busybox:1.37.0
+    user: "0:0"
+    command: ["sh", "-c", "mkdir -p /storage && chown 1000:1000 /storage"]
+    volumes:
+      - ../storage:/storage
+
+  migrate:
+    profiles: ["app", "worker"]
+    image: karaoke-migrate
     build:
-      context: ../web/api
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: web/api/Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-karaoke}:${POSTGRES_PASSWORD:-karaoke}@postgres:5432/${POSTGRES_DB:-karaoke}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: ["app", "worker"]
+    image: karaoke-api
+    build:
+      context: ..
+      dockerfile: web/api/Dockerfile
+      target: production
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -44,8 +75,33 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-karaoke}:${POSTGRES_PASSWORD:-karaoke}@postgres:5432/${POSTGRES_DB:-karaoke}?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       OBSERVE_APP_KEY: ${OBSERVE_APP_KEY:-}
       OBSERVE_APP_SECRET: ${OBSERVE_APP_SECRET:-}
+      STORAGE_ROOT: /app/storage
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-104857600}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      YOUTUBE_ALLOWED_CHANNEL_IDS: ${YOUTUBE_ALLOWED_CHANNEL_IDS:-}
+      YOUTUBE_ALLOW_ANY_CHANNEL: ${YOUTUBE_ALLOW_ANY_CHANNEL:-false}
+      MAX_YOUTUBE_AUDIO_BYTES: ${MAX_YOUTUBE_AUDIO_BYTES:-104857600}
+      YOUTUBE_ACQUISITION_TIMEOUT_MS: ${YOUTUBE_ACQUISITION_TIMEOUT_MS:-1200000}
+      LRCLIB_BASE_URL: ${LRCLIB_BASE_URL:-https://lrclib.net}
+      WORKER_CALLBACK_TOKEN: ${WORKER_CALLBACK_TOKEN:-}
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-}
+      AUTH_TOKEN_TTL_SECONDS: ${AUTH_TOKEN_TTL_SECONDS:-43200}
+      # Both optional: empty means party links follow the address the host
+      # opened the app with, and any local-network origin may connect.
+      PUBLIC_CLIENT_URL: ${PUBLIC_CLIENT_URL:-}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
+      MAX_PARTY_PARTICIPANTS: ${MAX_PARTY_PARTICIPANTS:-30}
+      ASSET_URL_TTL_SECONDS: ${ASSET_URL_TTL_SECONDS:-21600}
+      RECONCILE_INTERVAL_MS: ${RECONCILE_INTERVAL_MS:-60000}
+      PROCESSING_STALL_TIMEOUT_MS: ${PROCESSING_STALL_TIMEOUT_MS:-600000}
+      ACQUISITION_STALL_TIMEOUT_MS: ${ACQUISITION_STALL_TIMEOUT_MS:-600000}
+      RTC_STUN_URLS: ${RTC_STUN_URLS:-}
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
+      TURN_CREDENTIAL_TTL_SECONDS: ${TURN_CREDENTIAL_TTL_SECONDS:-43200}
     ports:
       - "${API_PORT:-3000}:3000"
     volumes:
@@ -55,37 +111,161 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   client:
     profiles: ["app"]
+    image: karaoke-client
     build:
       context: ../web/client
       dockerfile: Dockerfile
+      args:
+        # Baked into the bundle. `/api` uses nginx's same-origin proxy (needed on HTTPS).
+        VITE_API_URL: ${VITE_API_URL:-/api}
     restart: unless-stopped
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+      # The generated self-signed certificate follows this machine's LAN IPs
+      # (from `lan-ips`); TLS_HOSTS adds names/IPs, e.g. karaoke.local.
+      TLS_HOSTS: ${TLS_HOSTS:-}
+    # HTTP for the host PC (localhost is a secure context); HTTPS for phones,
+    # which only allow microphones on secure origins.
     ports:
       - "${CLIENT_PORT:-5173}:80"
+      - "${CLIENT_HTTPS_PORT:-5443}:443"
+    volumes:
+      - client_certs:/etc/nginx/certs
+      - lan_info:/lan:ro
     depends_on:
       - api
+      - lan-ips
 
-  audio-worker:
-    profiles: ["worker"]
+  # Publishes this machine's current LAN IPs for the client (party links when
+  # the host uses localhost, HTTPS certificate). Host networking is needed to
+  # see the real interfaces; it opens no ports. Linux hosts; elsewhere it finds
+  # nothing useful and TLS_HOSTS / PUBLIC_CLIENT_URL remain the fallback.
+  lan-ips:
+    profiles: ["app"]
+    image: karaoke-client
     build:
-      context: ../workers/audio
+      context: ../web/client
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    network_mode: host
+    entrypoint: ["/usr/local/bin/lan-ips.sh"]
+    environment:
+      CLIENT_HTTPS_PORT: ${CLIENT_HTTPS_PORT:-5443}
+      LAN_REFRESH_SECONDS: 15
+    volumes:
+      - lan_info:/lan
+
+  youtube-acquirer:
+    profiles: ["worker"]
+    image: karaoke-youtube-acquirer
+    build:
+      context: ..
+      dockerfile: web/api/Dockerfile
+      target: youtube-acquirer
     restart: unless-stopped
     environment:
-      REDIS_URL: redis://redis:6379
+      NODE_ENV: production
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       STORAGE_ROOT: /app/storage
+      API_INTERNAL_URL: http://api:3000
+      WORKER_CALLBACK_TOKEN: ${WORKER_CALLBACK_TOKEN:-}
+      MAX_YOUTUBE_AUDIO_BYTES: ${MAX_YOUTUBE_AUDIO_BYTES:-104857600}
+      MAX_YOUTUBE_SOURCE_BYTES: ${MAX_YOUTUBE_SOURCE_BYTES:-524288000}
+      YOUTUBE_ACQUISITION_TIMEOUT_MS: ${YOUTUBE_ACQUISITION_TIMEOUT_MS:-1200000}
+      YOUTUBE_ACQUISITION_CONSUMER: karaoke-youtube-acquirer-1
+      WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-60000}
+    stop_grace_period: 30s
     volumes:
       - ../storage:/app/storage
     depends_on:
-      postgres:
+      api:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+  audio-worker:
+    profiles: ["worker"]
+    image: karaoke-audio-worker
+    build:
+      context: ..
+      dockerfile: workers/audio/Dockerfile
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      API_INTERNAL_URL: http://api:3000
+      WORKER_CALLBACK_TOKEN: ${WORKER_CALLBACK_TOKEN:-}
+      STORAGE_ROOT: /app/storage
+      AUDIO_WORKER_CONSUMER: karaoke-audio-worker-1
+      DEMUCS_MODEL: ${DEMUCS_MODEL:-htdemucs}
+      DEMUCS_DEVICE: ${DEMUCS_DEVICE:-cpu}
+      DEMUCS_SEGMENT: ${DEMUCS_SEGMENT:-}
+      # Transcription runs on the same device as Demucs (DEMUCS_DEVICE).
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-}
+      MAX_AUDIO_INPUT_BYTES: ${MAX_AUDIO_INPUT_BYTES:-536870912}
+      MAX_AUDIO_DURATION_SECONDS: ${MAX_AUDIO_DURATION_SECONDS:-14400}
+      MAX_NORMALIZED_AUDIO_BYTES: ${MAX_NORMALIZED_AUDIO_BYTES:-2147483648}
+      MAX_AUDIO_OUTPUT_BYTES: ${MAX_AUDIO_OUTPUT_BYTES:-2147483648}
+      AUDIO_PROCESS_TIMEOUT_SECONDS: ${AUDIO_PROCESS_TIMEOUT_SECONDS:-14400}
+      WORKER_HEARTBEAT_SECONDS: ${WORKER_HEARTBEAT_SECONDS:-60}
+    stop_grace_period: 30s
+    volumes:
+      - ../storage:/app/storage
+      - demucs_cache:/home/worker/.cache/torch
+      - whisper_cache:/home/worker/.cache/whisper
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Optional TURN relay for guests whose network blocks direct WebRTC
+  # (`--profile turn`). Uses host networking for its UDP relay port range.
+  # Set TURN_SHARED_SECRET, TURN_REALM and TURN_EXTERNAL_IP, and point
+  # TURN_URLS at it, e.g. turn:192.168.1.10:3478?transport=udp.
+  coturn:
+    profiles: ["turn"]
+    image: coturn/coturn:4.7
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
+      TURN_REALM: ${TURN_REALM:-karaoke.local}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+    # Checked at container start (not in compose interpolation, which would
+    # break every other profile when TURN is not configured).
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ "$${#TURN_SHARED_SECRET}" -ge 32 ] || { echo "coturn: set TURN_SHARED_SECRET (>= 32 chars)" >&2; exit 1; }
+        [ -n "$$TURN_EXTERNAL_IP" ] || { echo "coturn: set TURN_EXTERNAL_IP to the address guests can reach" >&2; exit 1; }
+        exec turnserver -n --listening-port=3478 --use-auth-secret \
+          --static-auth-secret="$$TURN_SHARED_SECRET" --realm="$$TURN_REALM" \
+          --external-ip="$$TURN_EXTERNAL_IP" --min-port=49160 --max-port=49200 \
+          --no-cli --no-tls --no-dtls --fingerprint --no-multicast-peers \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
+          --log-file=stdout
+
 volumes:
+  client_certs:
+  lan_info:
   postgres_data:
   redis_data:
+  demucs_cache:
+  whisper_cache:

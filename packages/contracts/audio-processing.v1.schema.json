@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://karaoke.local/contracts/audio-processing.v1.schema.json",
+  "title": "Karaoke audio processing job, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "jobId",
+    "songId",
+    "mode",
+    "attempt",
+    "maxAttempts",
+    "input",
+    "outputs",
+    "createdAt"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": 1
+    },
+    "jobId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "songId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "mode": {
+      "enum": [
+        "remove-vocals",
+        "transcribe-vocals"
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "maxAttempts": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "storageKey",
+        "sha256",
+        "mimeType"
+      ],
+      "properties": {
+        "storageKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "mimeType": {
+          "type": "string"
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "storageKey",
+          "format"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "instrumental",
+              "vocals",
+              "transcript"
+            ]
+          },
+          "storageKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "enum": [
+              "wav",
+              "json"
+            ]
+          }
+        }
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "description": "mode remove-vocals separates an original into instrumental + vocals WAVs; mode transcribe-vocals turns a separated vocals WAV into a transcript.v1 JSON file.",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "remove-vocals"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "outputs": {
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "properties": {
+                "role": {
+                  "enum": [
+                    "instrumental",
+                    "vocals"
+                  ]
+                },
+                "format": {
+                  "const": "wav"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "transcribe-vocals"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "outputs": {
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "properties": {
+                "role": {
+                  "const": "transcript"
+                },
+                "format": {
+                  "const": "json"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}
