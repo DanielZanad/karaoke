@@ -171,7 +171,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | 6.4 Song player ✅ | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
 | 6.5 Lyrics editor ✅ | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
 | 6.6 Host party stage ✅ | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
-| 6.7 Guest flow | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
+| 6.7 Guest flow ✅ | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
 | 6.8 States and polish | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
 
 **Progress:**
@@ -213,7 +213,17 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **Fixed on the way:** choosing other lyrics right after a timing nudge saved the shift on the wrong version, also on the song page.
   - **Not in the design, added:** "Start party audio" and "Use this tab as the mixer", the empty stage, and the rules dialog.
   - **Removed:** the old party page, search and lyrics picker. `styles.css` now only serves the guest page.
-- Next: 6.7 Guest flow.
+- **6.7** done on 2026-12-18. The code is in `web/client/src/guest`.
+  - **Join (`/join`, `/join/:code`):** the code boxes find the party as soon as the code is complete, the name is remembered, and "Scan QR code instead" reads the TV's code with the camera. The picture stays on the phone. Browsers without a QR reader load `jsqr`, only when scanning.
+  - **Microphone:** a screen that explains it before the browser asks, the steps when it is blocked, and "Stay without a mic". Then the big mic button (rings that follow the voice), the level, the latency, the guest's song with the line to sing, and who comes next.
+  - **Songs:** guests pick from the host's library, see their place and the approximate wait, and can remove their own requests.
+  - **Party ended:** thanks, with the songs sung and the number of guests.
+  - **API changes:** `GET /parties/:id/songs` (the songs guests can add, plus those being prepared) and the host's name and the number of guests in the join preview.
+  - **Fixed on the way:** when the connection dropped, the phone kept showing the microphone as live for 5 s. It now warns at once and offers Retry.
+  - **Not in the design, added:** the settings menu (choose a microphone, turn it off), the "add a song" button, and the dialogs for leaving and for removing a song.
+  - **Left out:** the drawn browser prompt (the browser shows its own).
+  - **Removed:** the old guest page. `styles.css` now holds only element rules, for 6.8 to remove.
+- Next: 6.8 States and polish.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.

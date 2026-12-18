@@ -104,7 +104,9 @@ export class PartiesController {
     const preview = await this.parties.previewParty(roomCode);
     return {
       party: partyView(preview.party, preview.joinUrl),
+      hostName: preview.hostName,
       participantCount: preview.participantCount,
+      guestCount: preview.guestCount,
     };
   }
 
@@ -175,6 +177,13 @@ export class PartiesController {
   }
 
   // --- Queue ----------------------------------------------------------------
+
+  /** Songs of the library that a participant of an open party can queue. */
+  @Get(':partyId/songs')
+  @UseGuards(ParticipantAuthGuard)
+  async listSongs(@CurrentParticipant() context: ParticipantContext) {
+    return { songs: await this.queue.listSongs(context) };
+  }
 
   @Get(':partyId/queue')
   @UseGuards(ParticipantAuthGuard)

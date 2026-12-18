@@ -32,6 +32,7 @@ describe('Parties (e2e)', () => {
     for (const [title, ready] of [
       ['E2E Ready A', true],
       ['E2E Ready B', true],
+      ['E2E No audio', false],
     ] as const) {
       const song = await prisma.song.create({
         data: {
@@ -130,6 +131,7 @@ describe('Parties (e2e)', () => {
       .expect(200);
     expect(preview.body).toMatchObject({
       participantCount: 1,
+      guestCount: 0,
       party: { id: party.id },
     });
 
@@ -155,6 +157,31 @@ describe('Parties (e2e)', () => {
       .get(`/parties/${randomUUID()}`)
       .set('Authorization', `Bearer ${guestToken}`)
       .expect(404);
+
+    // Guests pick from the library's ready songs; songs without audio aren't offered.
+    await http.get(`/parties/${party.id}/songs`).expect(401);
+    const offered = await http
+      .get(`/parties/${party.id}/songs`)
+      .set('Authorization', `Bearer ${guestToken}`)
+      .expect(200);
+    const offeredIds = (offered.body.songs as Array<{ id: string }>).map(
+      (song) => song.id,
+    );
+    expect(offeredIds).toEqual(expect.arrayContaining(songIds.slice(0, 2)));
+    expect(offeredIds).not.toContain(songIds[2]);
+    expect(
+      (offered.body.songs as Array<{ id: string }>).find(
+        (song) => song.id === songIds[0],
+      ),
+    ).toEqual({
+      id: songIds[0],
+      title: `E2E Ready A ${suffix}`,
+      artist: null,
+      durationMs: null,
+      thumbnailUrl: null,
+      playable: true,
+      processing: false,
+    });
 
     const added = next<{ queue: unknown[] }>(hostSocket, 'queue:song-added');
     const item = await http

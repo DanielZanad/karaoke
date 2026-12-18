@@ -15,7 +15,14 @@ import {
   MAX_SINGERS_PER_ITEM,
   reloadContext,
 } from './party.rules.js';
-import type { ParticipantContext, QueueItemRecord } from './party.types.js';
+import type {
+  ParticipantContext,
+  QueueItemRecord,
+  QueueSongSummary,
+} from './party.types.js';
+
+/** The most songs offered to guests, like the host's own library list. */
+const MAX_SONGS = 500;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,6 +53,15 @@ export class QueueUseCases {
     private readonly parties: PartyRepository,
     private readonly events: PartyEventPublisher,
   ) {}
+
+  /**
+   * The songs a guest can pick while the party is open: titles and artists
+   * only. Audio and lyrics stay closed until a song is in the queue.
+   */
+  async listSongs(context: ParticipantContext): Promise<QueueSongSummary[]> {
+    assertPartyOpen(context.party);
+    return this.parties.listSingableSongs(MAX_SONGS);
+  }
 
   async listQueue(context: ParticipantContext): Promise<QueueItemRecord[]> {
     return listVisibleQueue(this.parties, context.party.id);
