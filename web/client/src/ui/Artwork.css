@@ -1,0 +1,16 @@
+.k-art {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+.k-art__image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.k-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--white-a08);
+  pointer-events: none;
+}

@@ -1,0 +1,32 @@
+.k-code { position: relative; }
+.k-code__input {
+  all: unset;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  color: transparent;
+  caret-color: transparent;
+  cursor: text;
+  font-size: 16px; /* keeps iOS from zooming in on focus */
+}
+.k-code__input::selection { background: transparent; }
+.k-code__cells { display: flex; gap: var(--space-2); }
+.k-code__cell {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 40px;
+  height: var(--code-cell-height, 56px);
+  background: var(--white-a04);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: 700 26px/1 var(--font-mono);
+  color: var(--text);
+  transition: border-color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+}
+.k-code__cell--empty { color: var(--text-3); }
+.k-code__cell--filled { border-color: var(--border-strong); }
+.k-code__cell--focus { background: var(--white-a08); border: 1.5px solid var(--green); }
+.k-code__cell--error { border-color: var(--red); color: var(--red); }

@@ -1,0 +1,30 @@
+.k-toggle {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--white-a08);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
+}
+.k-toggle__knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform var(--duration) var(--ease), background-color var(--duration) var(--ease);
+}
+.k-toggle[aria-checked='true'] { background: var(--green-a40); border-color: var(--green); }
+.k-toggle[aria-checked='true'] .k-toggle__knob { background: var(--green); transform: translateX(18px); }
+.k-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.k-toggle:disabled { background: var(--white-a04); border-color: var(--border); cursor: not-allowed; }
+.k-toggle:disabled .k-toggle__knob { background: var(--text-3); }
+@media (hover: hover) {
+  .k-toggle:hover:not(:disabled):not([aria-checked='true']) { border-color: var(--border-strong); }
+}
