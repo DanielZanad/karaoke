@@ -594,7 +594,7 @@ export class SongUseCases {
   /** Returns an existing song, retrying its processing if it had failed. */
   private async reuse(song: SongRecord): Promise<SongRecord> {
     const latest = song.jobs[0];
-    if (latest?.status === 'FAILED' && latest.attempt < latest.maxAttempts) {
+    if (latest?.status === 'FAILED') {
       try {
         await this.processing.retry(latest.id);
       } catch (error) {

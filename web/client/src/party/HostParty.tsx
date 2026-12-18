@@ -3,7 +3,8 @@ import { useEffect, useMemo, useReducer, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router';
 import type { ApiClient, Participant, PartySnapshot, QueueItem } from '../api';
 import { KaraokeView } from '../KaraokeView';
-import { LyricsPicker, useLyricsOffset } from '../LyricsPicker';
+import { LyricsPicker } from '../LyricsPicker';
+import { useLyricsOffset } from '../useLyricsChoices';
 import { SongSearch } from '../SongSearch';
 import type { PartyMixer } from '../rtc/party-mixer';
 import { useJoinLink } from './joinUrl';

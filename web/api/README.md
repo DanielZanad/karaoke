@@ -332,7 +332,7 @@ Auth column: **host** = registered-user access token; **member** = host token, o
 | `GET` | `/songs/search?q=...&limit=10&pageToken=...` | host | YouTube Data API metadata search (`{results, nextPageToken}`); requires `YOUTUBE_API_KEY`. Does not download media. |
 | `POST` | `/songs/youtube/:videoId/acquisitions` | host | Starts asynchronous acquisition after channel allowlist and `permissionConfirmed: true` checks; records who attested. |
 | `GET` | `/songs/acquisitions/:jobId` | host | Acquisition status and progress. |
-| `POST` | `/songs/acquisitions/:jobId/retry` | host | Retries a failed acquisition up to its attempt limit. |
+| `POST` | `/songs/acquisitions/:jobId/retry` | host | Retries a failed acquisition, also past the automatic attempt limit. |
 | `POST` | `/songs/acquisitions/:jobId/status` | worker | Acquisition-worker callback (`youtube-acquisition-status.v1`). |
 | `POST` | `/songs/uploads` | host | Multipart upload. Required: `audio`, `title`, `permissionConfirmed=true`; optional `artist`, `album`, `provider`, `providerId`, `sourceUrl`, `thumbnailUrl`, `durationMs`. Returns `{duplicate, song}`. |
 | `GET` | `/songs/:songId` | member | Song metadata, assets, processing jobs, and `playback` (`READY` once an instrumental exists, else the job state). |
@@ -341,7 +341,7 @@ Auth column: **host** = registered-user access token; **member** = host token, o
 | `GET` | `/songs/:songId/lyrics` | member | Cached lyrics, fetched from LRCLIB on first read. `SYNCED`, `UNSYNCED`, `NOT_FOUND`. |
 | `POST` | `/songs/:songId/lyrics/refresh` | host | Re-fetch from LRCLIB. |
 | `GET` | `/processing/jobs/:jobId` | host | Processing state and non-sensitive input metadata. |
-| `POST` | `/processing/jobs/:jobId/retry` | host | Re-enqueue a failed job up to its attempt limit. |
+| `POST` | `/processing/jobs/:jobId/retry` | host | Re-enqueue a failed job, also past the automatic attempt limit. |
 | `POST` | `/processing/jobs/:jobId/status` | worker | Rust-worker callback (`audio-processing-status.v1`). |
 
 Errors use `{statusCode, errorCode, message}`. Callback conflicts carry `STALE_ATTEMPT`, `TERMINAL_STATE`, `INVALID_OUTPUT` or `JOB_MISMATCH`, unknown jobs `UNKNOWN_JOB`; workers decide whether to acknowledge from the code (`packages/contracts/README.md`).
@@ -350,7 +350,7 @@ Errors use `{statusCode, errorCode, message}`. Callback conflicts carry `STALE_A
 
 - **Outbox:** each job records `enqueuedAt` once it is on the Redis Stream. `JobReconcilerService` (every `RECONCILE_INTERVAL_MS`, default 60 s; `0` disables) re-dispatches jobs still undispatched after `PROCESSING_DISPATCH_GRACE_MS`, so a Redis outage never strands a job in `QUEUED`.
 - **Heartbeats:** workers re-send `RUNNING` every `WORKER_HEARTBEAT_*`; a `RUNNING` job silent for `PROCESSING_STALL_TIMEOUT_MS` / `ACQUISITION_STALL_TIMEOUT_MS` is failed as `STALLED`.
-- **Retries:** transient failure codes (`DEMUCS_FAILED`, `OUTPUT_STORAGE_FAILED`, `QUEUE_UNAVAILABLE`, `STALLED`, `YOUTUBE_DOWNLOAD_FAILED`, `ACQUISITION_TIMEOUT`) are retried automatically with a new attempt while attempts remain; others need a manual retry.
+- **Retries:** transient failure codes (`DEMUCS_FAILED`, `OUTPUT_STORAGE_FAILED`, `QUEUE_UNAVAILABLE`, `STALLED`, `YOUTUBE_DOWNLOAD_FAILED`, `ACQUISITION_TIMEOUT`) are retried automatically with a new attempt while attempts remain; others need a manual retry. A manual retry is always possible for a failed job and adds one attempt when the limit was reached.
 - **Idempotency:** every state change is conditional on job id + attempt + status. Outputs live under attempt-scoped keys, so a late callback from an old attempt can never overwrite a newer one.
 - **Redelivery:** workers acknowledge only after the API recorded the outcome; entries of crashed consumers are reclaimed with `XAUTOCLAIM`. SIGTERM cancels the running job and leaves its entry pending.
 - **Dedupe:** originals are content-addressed by SHA-256. Uploading identical audio returns the existing song (`duplicate: true`) and retries its processing if it had failed.

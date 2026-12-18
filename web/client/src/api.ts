@@ -31,7 +31,7 @@ export interface Song {
   /** The video id of songs added from YouTube. */
   sourceId: string | null;
   createdAt: string;
-  audioAssets: Array<{ role: string; sizeBytes: number }>;
+  audioAssets: Array<{ role: string; sizeBytes: number; mimeType?: string }>;
   durationMs: number | null;
   thumbnailUrl: string | null;
   playback: 'READY' | 'DOWNLOADING' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'NO_AUDIO';

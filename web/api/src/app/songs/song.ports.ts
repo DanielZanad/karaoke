@@ -119,6 +119,8 @@ export interface SongRepository {
   resetYouTubeAcquisitionForRetry(input: {
     id: string;
     fromAttempt: number;
+    /** Raised when a person retries past the automatic limit. */
+    maxAttempts: number;
     storageKey: string;
   }): Promise<AcquisitionContext | null>;
   markYouTubeAcquisitionEnqueued(id: string, attempt: number): Promise<void>;
@@ -212,6 +214,8 @@ export interface SongRepository {
   resetProcessingJobForRetry(input: {
     id: string;
     fromAttempt: number;
+    /** Raised when a person retries past the automatic limit. */
+    maxAttempts: number;
   }): Promise<ProcessingJobContext | null>;
   markProcessingJobEnqueued(id: string, attempt: number): Promise<void>;
   /** Like `findWaitingYouTubeAcquisitions`, for processing jobs. */

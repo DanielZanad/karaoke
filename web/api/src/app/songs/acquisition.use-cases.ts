@@ -237,20 +237,21 @@ export class AcquisitionUseCases {
     };
   }
 
+  /**
+   * Retries a failed download. As for processing jobs, the attempt limit only
+   * stops automatic retries.
+   */
   async retry(id: string): Promise<AcquisitionContext> {
     const { job, song } = await this.get(id);
-    if (
-      job.status !== 'FAILED' ||
-      job.attempt >= job.maxAttempts ||
-      !song.sourceId
-    )
+    if (job.status !== 'FAILED' || !song.sourceId)
       throw new YouTubeAcquisitionJobConflictError(
-        'Acquisition is not failed or has reached its retry limit',
+        'Only failed acquisitions can be retried',
         'RETRY_NOT_ALLOWED',
       );
     const reset = await this.songs.resetYouTubeAcquisitionForRetry({
       id,
       fromAttempt: job.attempt,
+      maxAttempts: Math.max(job.maxAttempts, job.attempt + 1),
       storageKey: youtubeStorageKey(song.sourceId, job.attempt + 1),
     });
     if (!reset)

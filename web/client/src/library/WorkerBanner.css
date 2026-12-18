@@ -1,0 +1,9 @@
+.k-banner {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  border: 1px solid #f2b54455; border-radius: var(--radius-lg); background: var(--amber-a14);
+}
+.k-banner > svg { flex: none; color: var(--amber); }
+.k-banner__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.k-banner__title { font: 600 14px/1.4 var(--font-ui); }
+.k-banner__body { font: 400 13px/1.4 var(--font-ui); color: var(--text-2); }
+.k-banner__meta { flex: none; color: var(--amber); }
