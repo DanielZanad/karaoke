@@ -581,7 +581,7 @@ LRCLIB timings follow the released recording. Videos with an intro need a per-so
 
 `GET /songs/:id/lyrics` now also returns `providerId` and `offsetMs`. Stored `lines` keep the provider's timing; clients add `offsetMs`.
 
-## Lyrics editor and versions (README Phase 5)
+## Lyrics editor and versions (roadmap Phase 5 in the root CLAUDE.md)
 
 Every lyrics a song uses is kept as a `LyricsVersion` row that is never changed afterwards: LRCLIB picks (with the provider's raw LRC, plain text and full response), transcripts, and timings saved from the editor (`provider: EDIT`). The song's `Lyrics` row is a copy of the active version (`versionId`), so players keep reading `GET /songs/:id/lyrics` unchanged. Saving content that already has a version (same provider entry, transcript or edit, by SHA-256 checksum) re-activates that version instead of adding one. A version remembers the timing shift last used with it, and restoring it brings the shift back. Versions are numbered per song under a row lock on the song; the migration backfilled each song's lyrics at the time as version 1.
 
@@ -614,7 +614,7 @@ How it runs:
 - **Settings.** `WHISPER_MODEL` (default `small`; `medium` is more accurate and needs about 5 GB of GPU memory) and `WHISPER_LANGUAGE` (empty means detect, or e.g. `en`). The model downloads once into the `whisper_cache` volume.
 - **Lines.** Lines break at sung phrases: a pause, end punctuation, a capitalised new phrase, or a new Whisper segment. Long phrases are split evenly, preferring commas (at most 8 words). One- and two-word fragments join their neighbour. "Thanks for watching"-style hallucinations, low-confidence silent segments and decoding loops are dropped. Tests: `python3 -m unittest workers/audio/test_transcribe.py`.
 
-## Reliability and self-hosted release (README Phase 4)
+## Reliability and self-hosted release (roadmap Phase 4 in the root CLAUDE.md)
 
 The operator's guide is [`docs/self-hosting.md`](../../docs/self-hosting.md): install, upgrades, backups, restore and troubleshooting.
 
