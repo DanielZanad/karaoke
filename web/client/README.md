@@ -18,7 +18,7 @@ Vite + React + TypeScript client for the MVP:
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing and socket URL helpers
+npm test               # lyric timing, socket URLs and design-system helpers
 npm run build
 ```
 
@@ -26,6 +26,27 @@ npm run build
 reach the dev server. The party QR code uses the address you opened the page with; `localhost` is
 replaced by this machine's LAN IP, which the dev server publishes at `/lan.json`. The API accepts
 local-network origins when `CLIENT_ORIGIN` is empty, so nothing needs configuring per network.
+
+## Design system
+
+The redesign (roadmap Phase 6 in the root `CLAUDE.md`) builds on `src/ui`, the components of
+`docs/design.pen`:
+
+- **Tokens:** `src/ui/tokens.css` holds the design's variables as CSS custom properties (`--bg`,
+  `--green`, `--radius-md`…) and the type scale (`.k-display`, `.k-title`… `.k-readout`).
+- **Fonts:** Hanken Grotesk and Space Mono are bundled from `@fontsource` (no font CDN: parties
+  often run without internet).
+- **Icons:** `lucide-react`.
+- **Components:** `Button`, `IconButton`, `PlayButton`, `TextField`, `SearchField`, `Toggle`,
+  `CodeField`, `NavItem`, `StatusBadge`, `LevelMeter`, `Avatar`, `Artwork`, `Slider` and
+  `Dialog`, each with its own stylesheet. Their pure logic is in `src/ui/logic.ts`, with tests.
+- **Gallery:** in development, `/dev/ui` shows every component and state next to the matching
+  export from the design file (`src/dev/design/*.webp`). The gallery is left out of production
+  builds.
+
+The screens that predate the redesign keep their styles in `src/styles.css`, inside a `legacy`
+cascade layer, so the new components always take precedence and the old screens look exactly as
+before. Each redesign stage moves its screens to `src/ui`; the last stage deletes `styles.css`.
 
 ## How the microphones work
 

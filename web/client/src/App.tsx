@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiClient, ApiError, type Lyrics, type Session, type Song } from './api';
 import { KaraokeView } from './KaraokeView';
 import { LyricsEditorPage } from './LyricsEditor';
@@ -8,6 +8,10 @@ import { GuestPartyPage } from './party/GuestParty';
 import { HostPartyPage } from './party/HostParty';
 import { withoutDeleted } from './stored-lists';
 import { useWorkerWarning } from './workers';
+
+// The design-system gallery (`/dev/ui`) exists only in development: in production
+// `import.meta.env.DEV` is false, so the import below is dropped from the bundle.
+const UiGallery = import.meta.env.DEV ? lazy(() => import('./dev/UiGallery')) : null;
 
 const SESSION_KEY = 'karaoke.session';
 // Songs opened in this browser, from before the server library list existed.
@@ -66,6 +70,13 @@ export function App() {
   }, []);
   const open = useCallback((song: { id: string }) => navigate(`/?song=${song.id}`), [navigate]);
   useEffect(() => localStorage.removeItem(LEGACY_RECENT_KEY), []);
+
+  if (UiGallery && url.pathname === '/dev/ui')
+    return (
+      <Suspense fallback={null}>
+        <UiGallery />
+      </Suspense>
+    );
 
   const joinMatch = /^\/join\/([A-Za-z0-9]{4,12})\/?$/.exec(url.pathname);
   const partyMatch = /^\/party\/([0-9a-f-]{36})\/?$/.exec(url.pathname);

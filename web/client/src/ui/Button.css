@@ -1,0 +1,74 @@
+/* Button and IconButton: translucent by default, brighter on hover, deeper when pressed. */
+.k-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font: 600 14px/1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--duration) var(--ease),
+    border-color var(--duration) var(--ease),
+    box-shadow var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.k-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.k-btn--block { display: flex; width: 100%; }
+.k-btn__icon { flex: none; }
+.k-btn__label { overflow: hidden; text-overflow: ellipsis; }
+.k-btn[aria-busy='true'] { cursor: progress; }
+
+.k-btn--icon { width: 36px; height: 36px; padding: 0; }
+
+/* primary */
+.k-btn--primary { background: var(--green-a14); border-color: var(--green-a40); color: var(--green); }
+.k-btn--primary:active:not(:disabled),
+.k-btn--primary[aria-pressed='true'] { background: var(--green-a40); border-color: var(--green); color: var(--text); }
+
+/* secondary */
+.k-btn--secondary { background: var(--white-a04); border-color: var(--border); color: var(--text); }
+.k-btn--secondary:active:not(:disabled),
+.k-btn--secondary[aria-pressed='true'] { background: var(--white-a14); border-color: var(--text-2); }
+.k-btn--secondary[aria-busy='true'] { color: var(--text-2); }
+
+/* ghost */
+.k-btn--ghost { background: transparent; color: var(--text-2); }
+.k-btn--ghost:active:not(:disabled),
+.k-btn--ghost[aria-pressed='true'] { background: var(--muted-a10); color: var(--green); }
+
+/* danger */
+.k-btn--danger { background: var(--red-a06); border-color: var(--red-a30); color: var(--red); }
+.k-btn--danger:active:not(:disabled),
+.k-btn--danger[aria-pressed='true'] { background: var(--red-a24); border-color: var(--red); color: var(--text); }
+
+/* `data-hover` shows the hover look without a pointer (design gallery, keyboard-highlighted rows). */
+@media (hover: hover) {
+  .k-btn--primary:is(:hover, [data-hover]):not(:disabled):not(:active):not([aria-pressed='true']) {
+    background: var(--green-a24); border-color: var(--green); box-shadow: var(--glow-hover);
+  }
+  .k-btn--secondary:is(:hover, [data-hover]):not(:disabled):not(:active):not([aria-pressed='true']) {
+    background: var(--white-a08); border-color: var(--border-strong);
+  }
+  .k-btn--ghost:is(:hover, [data-hover]):not(:disabled):not(:active):not([aria-pressed='true']) {
+    background: var(--white-a08); color: var(--text);
+  }
+  .k-btn--danger:is(:hover, [data-hover]):not(:disabled):not(:active):not([aria-pressed='true']) {
+    background: var(--red-a14); border-color: var(--red);
+  }
+}
+
+/* disabled (not while loading: a loading button keeps its tone) */
+.k-btn:disabled:not([aria-busy='true']) { color: var(--text-3); cursor: not-allowed; box-shadow: none; }
+.k-btn--primary:disabled:not([aria-busy='true']) { background: var(--white-a04); border-color: var(--border); }
+.k-btn--secondary:disabled:not([aria-busy='true']),
+.k-btn--danger:disabled:not([aria-busy='true']) { background: transparent; border-color: var(--border); }
+.k-btn--ghost:disabled:not([aria-busy='true']) { background: transparent; }
+.k-btn--icon.k-btn--primary:disabled:not([aria-busy='true']) { background: var(--white-a04); }

@@ -165,7 +165,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | Stage | Branch | Work |
 |---|---|---|
 | 6.0 Plan and design gaps ✅ | `feature/redesign-plan` | Confirm the decisions above, then add the missing screens to `docs/design.pen`: sign-in, lyrics editor, party list and create party, song processing and failure, upload, full-screen stage, guest errors, and the host layout on narrow screens. |
-| 6.1 Foundations | `feature/redesign-foundations` | Tokens as CSS variables, self-hosted fonts and icons. The base components: Button (tones and states), Icon Button, Play Button, Input, Search Field, Toggle, Code Cell, Nav Item, Status Badge, Level Meter, Avatar, Artwork, Slider and Dialog. A development-only page shows them all next to the Pencil export. |
+| 6.1 Foundations ✅ | `feature/redesign-foundations` | Tokens as CSS variables, self-hosted fonts and icons. The base components: Button (tones and states), Icon Button, Play Button, Input, Search Field, Toggle, Code Cell, Nav Item, Status Badge, Level Meter, Avatar, Artwork, Slider and Dialog. A development-only page shows them all next to the Pencil export. |
 | 6.2 Shell and sign-in | `feature/redesign-shell` | Sidebar (navigation, your parties, live session card, user menu) and its collapsed rail, the routing for the new pages, the Playback Bar, the sign-in / first-account screen, and the Parties page with `GET /parties`. |
 | 6.3 Library and search | `feature/redesign-library` | The Music Library page: search, filters, results with add → downloading → in library, the preparing card, up next, recently added, the library list with delete, and upload. |
 | 6.4 Song player | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
@@ -174,7 +174,10 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | 6.7 Guest flow | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
 | 6.8 States and polish | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
 
-**Progress:** 6.0 done on 2026-12-17. The decisions are confirmed, the technical choices are made, and the missing screens are in `docs/design.pen` (see *Design coverage*). Next: 6.1 Foundations.
+**Progress:**
+- **6.0** done on 2026-12-17. The decisions are confirmed, the technical choices are made, and the missing screens are in `docs/design.pen` (see *Design coverage*).
+- **6.1** done on 2026-12-17. The tokens, fonts, icons and the 14 base components are in `web/client/src/ui`, with tested logic in `logic.ts`. `/dev/ui` (development only) shows them next to the design exports. The old stylesheet sits in a `legacy` cascade layer: the old screens are pixel-identical to before, and the new components never inherit its element styles. Lucide no longer ships brand icons, so the design's YouTube icon becomes `MonitorPlay`.
+- Next: 6.2 Shell and sign-in.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.
