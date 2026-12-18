@@ -121,7 +121,11 @@ export class AudioPlayer {
 
   play(): void {
     if (!this.state.src) return;
-    this.element.play().catch((caught: unknown) => this.set({ error: errorText(caught) }));
+    this.element.play().catch((caught: unknown) => {
+      // Pausing or switching files before the sound starts is no failure.
+      if (caught instanceof Error && caught.name === 'AbortError') return;
+      this.set({ error: errorText(caught) });
+    });
   }
 
   pause(): void {

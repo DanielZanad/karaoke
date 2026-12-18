@@ -16,7 +16,10 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
   vocals transcript), and the deck: VU meters, a waveform to seek in, and faders for the guide vocal
   (the original voice, downloaded only when its fader is raised) and the master. **Full screen** (the
   button or F; Esc leaves) enlarges the lyrics and moves the cover and details to the right. The code
-  is in `src/song`. The lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
+  is in `src/song`. Old `/?song=<id>` links redirect here.
+- **Lyrics editor** (`/songs/<id>/lyrics`): time lines by tapping along, dragging them on the timeline,
+  nudging, or typing a time, with a live preview. Saving makes a new version; earlier ones can be
+  opened or restored. The shortcuts are listed on the page. The code is in `src/editor`.
 - **Parties** (`/parties`): the host's parties (open and closed), starting one with its rules, copying
   the join link, and closing a party.
 - **Host party** (`/party/<id>`), on the PC connected to the speakers: room code and QR code, the
@@ -34,7 +37,7 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing, player, library and search, song page, shell wording, socket URLs, design-system helpers
+npm test               # lyric timing, player, library and search, song page, lyrics editor, shell wording, socket URLs, design-system helpers
 npm run build
 ```
 

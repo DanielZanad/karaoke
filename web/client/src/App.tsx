@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEve
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiClient, type Session } from './api';
 import { SignInPage } from './auth/SignInPage';
-import { LyricsEditorPage } from './LyricsEditor';
+import { EditorPage } from './editor/EditorPage';
 import { GuestPartyPage } from './party/GuestParty';
 import { HostPartyPage } from './party/HostParty';
 import { PartyProvider } from './party/PartyContext';
@@ -101,7 +101,7 @@ function SignedIn({ api, session, onSignOut }: { api: ApiClient; session: Sessio
           <Route index element={<LibraryPage api={api} />} />
           <Route path="search" element={<SearchPage api={api} />} />
           <Route path="songs/:songId" element={<SongRoute api={api} />} />
-          <Route path="songs/:songId/lyrics" element={<LyricsRoute api={api} onUnauthorized={onSignOut} />} />
+          <Route path="songs/:songId/lyrics" element={<LyricsRoute api={api} />} />
           <Route path="parties" element={<PartiesPage />} />
           <Route path="party/:partyId" element={<PartyRoute api={api} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -116,18 +116,9 @@ function SongRoute({ api }: { api: ApiClient }) {
   return <SongPage key={songId} api={api} songId={songId} />;
 }
 
-function LyricsRoute({ api, onUnauthorized }: { api: ApiClient; onUnauthorized: () => void }) {
+function LyricsRoute({ api }: { api: ApiClient }) {
   const { songId = '' } = useParams();
-  const navigate = useNavigate();
-  return (
-    <LyricsEditorPage
-      key={songId}
-      api={api}
-      songId={songId}
-      onUnauthorized={onUnauthorized}
-      onClose={() => navigate(`/songs/${songId}`)}
-    />
-  );
+  return <EditorPage key={songId} api={api} songId={songId} />;
 }
 
 function PartyRoute({ api }: { api: ApiClient }) {

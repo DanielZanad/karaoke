@@ -106,6 +106,16 @@ describe('AudioPlayer', () => {
     expect(seen).not.toHaveBeenCalled();
   });
 
+  it('does not call an interrupted start a failure', async () => {
+    const { audio, player } = setup();
+    player.load('/a.flac');
+    audio.playError = Object.assign(new Error('interrupted by a new load request'), { name: 'AbortError' });
+    player.play();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(player.getState().error).toBeNull();
+  });
+
   it('shows why playback failed, and forgets it on the next song', async () => {
     const { audio, player } = setup();
     player.load('/a.flac');
