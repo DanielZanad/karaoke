@@ -1,0 +1,7 @@
+.k-video { position: relative; display: inline-flex; flex: none; }
+.k-video__duration {
+  position: absolute; right: 4px; bottom: 4px;
+  padding: 4px 5px; border-radius: 4px;
+  background: #000000b3; color: var(--text);
+  font: 400 10px/1 var(--font-mono);
+}

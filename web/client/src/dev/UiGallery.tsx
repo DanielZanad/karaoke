@@ -9,6 +9,7 @@ import {
   Artwork,
   Avatar,
   Button,
+  Chip,
   CodeField,
   Dialog,
   IconButton,
@@ -20,6 +21,7 @@ import {
   StatusBadge,
   TextField,
   Toggle,
+  VideoThumbnail,
   type BadgeStatus,
   type ButtonTone,
 } from '../ui';
@@ -84,6 +86,7 @@ export default function UiGallery() {
   const [name, setName] = useState('Bia');
   const [dialog, setDialog] = useState<'danger' | 'default' | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [chip, setChip] = useState(0);
   const live = () => 0.55 + 0.35 * Math.sin(performance.now() / 180) * Math.sin(performance.now() / 530);
 
   return (
@@ -178,6 +181,15 @@ export default function UiGallery() {
             </div>
           </div>
         </div>
+        <Label>Filter chip</Label>
+        <div className="gallery__row">
+          {['All results', 'Official videos', 'Lyric videos'].map((label, index) => (
+            <Chip key={label} selected={chip === index} onClick={() => setChip(index)}>{label}</Chip>
+          ))}
+          {['All 24', 'Ready 21', 'Failed 1'].map((label, index) => (
+            <Chip key={label} size="micro" selected={chip === index} onClick={() => setChip(index)}>{label}</Chip>
+          ))}
+        </div>
         <Label>Navigation item · status badge · level meter</Label>
         <div className="gallery__row gallery__row--top">
           <div className="gallery__stack gallery__nav">
@@ -214,6 +226,7 @@ export default function UiGallery() {
             <Artwork key={seed} seed={seed} size={64} />
           ))}
           <Artwork seed="cover" size={120} />
+          <VideoThumbnail seed="video" duration="3:47" />
         </div>
         <Label>Slider</Label>
         <div className="gallery__row gallery__slider">

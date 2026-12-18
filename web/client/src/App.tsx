@@ -8,7 +8,9 @@ import { GuestPartyPage } from './party/GuestParty';
 import { HostPartyPage } from './party/HostParty';
 import { PartyProvider } from './party/PartyContext';
 import { PartiesPage } from './parties/PartiesPage';
-import { LibraryPage, SongPage } from './pages/legacy';
+import { LibraryPage } from './library/LibraryPage';
+import { SearchPage } from './library/SearchPage';
+import { SongPage } from './pages/legacy';
 import { AppShell } from './shell/AppShell';
 import { legacyRedirect } from './shell/nav';
 import { Button, CodeField } from './ui';
@@ -96,8 +98,8 @@ function SignedIn({ api, session, onSignOut }: { api: ApiClient; session: Sessio
       <Routes>
         <Route path="/party/:partyId/stage" element={<StageRoute api={api} />} />
         <Route element={<AppShell api={api} session={session} onSignOut={onSignOut} />}>
-          <Route index element={<LibraryRoute api={api} onUnauthorized={onSignOut} />} />
-          <Route path="search" element={<LibraryRoute api={api} onUnauthorized={onSignOut} />} />
+          <Route index element={<LibraryPage api={api} />} />
+          <Route path="search" element={<SearchPage api={api} />} />
           <Route path="songs/:songId" element={<SongRoute api={api} onUnauthorized={onSignOut} />} />
           <Route path="songs/:songId/lyrics" element={<LyricsRoute api={api} onUnauthorized={onSignOut} />} />
           <Route path="parties" element={<PartiesPage />} />
@@ -107,11 +109,6 @@ function SignedIn({ api, session, onSignOut }: { api: ApiClient; session: Sessio
       </Routes>
     </PartyProvider>
   );
-}
-
-function LibraryRoute({ api, onUnauthorized }: { api: ApiClient; onUnauthorized: () => void }) {
-  const navigate = useNavigate();
-  return <LibraryPage api={api} onOpen={(song) => navigate(`/songs/${song.id}`)} onUnauthorized={onUnauthorized} />;
 }
 
 function SongRoute({ api, onUnauthorized }: { api: ApiClient; onUnauthorized: () => void }) {

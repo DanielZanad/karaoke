@@ -5,9 +5,12 @@ Vite + React + TypeScript client, routed with `react-router`. Signed-in pages sh
 below 1360 px) and the **Playback Bar**, which shows the open party's song on every page.
 
 - **Sign in** (any page while signed out): sign in, or create the host account on a fresh install.
-- **Library** (`/`, `/search`): a **song search bar** (YouTube). Pick a result and the server
-  downloads its audio and removes the vocals. Only results from channels in the server's
-  `YOUTUBE_ALLOWED_CHANNEL_IDS` can be added; uploading an audio file you own is the alternative.
+- **Library** (`/`): every song on the server with its status, filters, sorting and deletion, and a
+  card to upload an audio file you own.
+- **Search** (`/search?q=<words>`): search YouTube and add a result; the server downloads its audio
+  and removes the vocals while the page shows the progress. Only results from channels in the
+  server's `YOUTUBE_ALLOWED_CHANNEL_IDS` can be added. Next to the results: the song being prepared
+  and the party's next songs. Both pages are in `src/library`.
 - **Song** (`/songs/<id>`): download and separation progress, then the instrumental with synchronized
   lyrics; the lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
 - **Parties** (`/parties`): the host's parties (open and closed), starting one with its rules, copying
@@ -27,7 +30,7 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing, player, shell wording, socket URLs, design-system helpers
+npm test               # lyric timing, player, library and search, shell wording, socket URLs, design-system helpers
 npm run build
 ```
 
@@ -47,8 +50,8 @@ The redesign (roadmap Phase 6 in the root `CLAUDE.md`) builds on `src/ui`, the c
   often run without internet).
 - **Icons:** `lucide-react`.
 - **Components:** `Button`, `IconButton`, `PlayButton`, `TextField`, `SearchField`, `Toggle`,
-  `CodeField`, `NavItem`, `StatusBadge`, `LevelMeter`, `Avatar`, `Artwork`, `Slider` and
-  `Dialog`, each with its own stylesheet. Their pure logic is in `src/ui/logic.ts`, with tests.
+  `CodeField`, `Chip`, `NavItem`, `StatusBadge`, `LevelMeter`, `Avatar`, `Artwork`,
+  `VideoThumbnail`, `Slider` and `Dialog`, each with its own stylesheet. Their pure logic is in `src/ui/logic.ts`, with tests.
 - **Gallery:** in development, `/dev/ui` shows every component and state next to the matching
   export from the design file (`src/dev/design/*.webp`). The gallery is left out of production
   builds.

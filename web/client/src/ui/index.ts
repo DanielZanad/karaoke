@@ -2,6 +2,7 @@
 export { Artwork } from './Artwork';
 export { Avatar } from './Avatar';
 export { Button, IconButton, type ButtonTone } from './Button';
+export { Chip } from './Chip';
 export { CodeField } from './CodeField';
 export { Dialog } from './Dialog';
 export { LevelMeter } from './LevelMeter';
@@ -12,4 +13,5 @@ export { Slider } from './Slider';
 export { StatusBadge } from './StatusBadge';
 export { TextField } from './TextField';
 export { Toggle } from './Toggle';
+export { VideoThumbnail } from './VideoThumbnail';
 export type { BadgeStatus } from './logic';
