@@ -1,0 +1,4 @@
+# cookies.txt holds a signed-in YouTube session: never commit it.
+*
+!.gitignore
+cookies.txt

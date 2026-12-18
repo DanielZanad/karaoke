@@ -1,8 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { chmod, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
-import { hostname } from 'node:os';
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { hostname, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -16,6 +25,7 @@ import {
   classifyCallbackResponse,
   JobFailure,
   parseStreamFields,
+  ytDlpArguments,
 } from './worker-protocol.js';
 
 /**
@@ -51,6 +61,8 @@ const config = {
   token: process.env.WORKER_CALLBACK_TOKEN ?? '',
   ytDlp: process.env.YOUTUBE_DLP_BIN ?? 'yt-dlp',
   ffmpeg: process.env.FFMPEG_BIN ?? 'ffmpeg',
+  /** Optional; read for every job, so adding the file needs no restart. */
+  cookiesFile: process.env.YOUTUBE_COOKIES_FILE ?? '',
 };
 /** Entries idle longer than a job can take belong to a dead consumer. */
 const CLAIM_IDLE_MS = config.timeoutMs + 5 * 60_000;
@@ -174,6 +186,25 @@ function limiter(
   return { transform, size: () => total };
 }
 
+/**
+ * A private copy of the operator's cookies file, or null without one. yt-dlp
+ * writes to the file it is given, and the original is mounted read-only.
+ */
+export async function copyCookies(source: string): Promise<string | null> {
+  if (!source) return null;
+  const copy = join(tmpdir(), `youtube-cookies-${randomUUID()}.txt`);
+  try {
+    const content = await readFile(source);
+    await writeFile(copy, content, { mode: 0o600, flag: 'wx' });
+    return copy;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+      console.error(`Cannot use the YouTube cookies file: ${String(error)}`);
+    await rm(copy, { force: true });
+    return null;
+  }
+}
+
 async function acquireAudio(job: YouTubeAcquisitionJobV1, signal: AbortSignal) {
   const destination = resolveStorageKey(job.storageKey);
   const temporary = `${destination}.partial-${randomUUID()}`;
@@ -186,21 +217,10 @@ async function acquireAudio(job: YouTubeAcquisitionJobV1, signal: AbortSignal) {
     );
   }
 
-  const videoUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(job.videoId)}`;
-  const downloader = spawn(
-    config.ytDlp,
-    [
-      '--no-playlist',
-      '--no-progress',
-      '--no-warnings',
-      '--format',
-      'bestaudio/best',
-      '--output',
-      '-',
-      videoUrl,
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
+  const cookies = await copyCookies(config.cookiesFile);
+  const downloader = spawn(config.ytDlp, ytDlpArguments(job.videoId, cookies), {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   const ffmpeg = spawn(
     config.ffmpeg,
     [
@@ -309,6 +329,7 @@ async function acquireAudio(job: YouTubeAcquisitionJobV1, signal: AbortSignal) {
     clearTimeout(timer);
     signal.removeEventListener('abort', kill);
     await rm(temporary, { force: true });
+    if (cookies) await rm(cookies, { force: true });
   }
 }
 

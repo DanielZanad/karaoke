@@ -121,6 +121,24 @@ Each finished or failed job attempt is logged by the API with its job, song
 and error code, e.g. `Processing job … attempt 1 failed: DEMUCS_FAILED …
 (retrying as attempt 2/3)`. Set `LOG_FORMAT=json` for one JSON object per line.
 
+## YouTube cookies
+
+YouTube sometimes refuses downloads with "Sign in to confirm you're not a bot".
+It often passes after a while. If it doesn't, give the server the cookies of a
+signed-in browser:
+
+1. Open a private window, sign in to YouTube, and export the cookies of
+   `youtube.com` in Netscape format (`cookies.txt`), as described in the
+   [yt-dlp guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
+   Close the window afterwards, so the session is not changed by the browser.
+2. Save the file as `infra/youtube/cookies.txt`. It must be readable by user
+   ID 1000. No restart is needed.
+3. Press **Try again** on the song.
+
+The file gives access to that Google account: treat it like a password. Git
+ignores it. YouTube may restrict an account used for downloads, so prefer a
+secondary one. Delete the file to stop using it.
+
 ## Storage and cleanup
 
 Files live under the storage folder (`STORAGE_DIR`, default `storage/`):
@@ -193,6 +211,7 @@ grace period), since no song points to them.
 | --- | --- |
 | A song stays on "Waiting to process" or "Downloading" | The app says which worker is not running. `kc ps`; start it with `kc up -d`; read `kc logs audio-worker` or `kc logs youtube-acquirer`. |
 | "Preparing the song failed" | Press **Try again** on the song page. The API log line for the job gives the error code. `DEMUCS_FAILED` with an out-of-memory message on a GPU: set `DEMUCS_SEGMENT=5`. |
+| "YouTube asked this server to prove it is not a bot" | YouTube distrusts the network for a while. Press **Try again** later, or [add YouTube cookies](#youtube-cookies). |
 | YouTube downloads fail for every video | YouTube changes often; update `yt-dlp` (pinned in `web/api/Dockerfile`) and rebuild: `kc up -d --build youtube-acquirer`. |
 | Phones cannot enable the microphone | Open the HTTPS address (port 5443) and accept the certificate warning; check the phone is on the same network. |
 | The party link shows `localhost` or a wrong address | Open the app via the LAN IP, or set `PUBLIC_CLIENT_URL`. `lan-ips` only sees interfaces on Linux hosts. |

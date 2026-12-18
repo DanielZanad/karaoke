@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { TRANSIENT_FAILURE_CODES } from '../../app/songs/audio-job.js';
 import {
   classifyAcquisitionExit,
   classifyCallbackResponse,
+  ytDlpArguments,
 } from './worker-protocol.js';
 import { validAcquisitionJob } from './youtube-acquisition.worker.js';
 
@@ -59,6 +61,47 @@ describe('worker callback protocol', () => {
     expect(
       classifyAcquisitionExit({ ...base, downloadCode: 0, ffmpegCode: 1 }).code,
     ).toBe('AUDIO_CONVERSION_FAILED');
+  });
+
+  it("reports yt-dlp's reason, not FFmpeg's complaint about empty input", () => {
+    const emptyInput = 'pipe:0: Invalid data found when processing input';
+    expect(
+      classifyAcquisitionExit({
+        downloadCode: 1,
+        ffmpegCode: 1,
+        downloaderStderr: 'ERROR: HTTP Error 503',
+        ffmpegStderr: emptyInput,
+      }).message,
+    ).toBe('yt-dlp exited with 1: ERROR: HTTP Error 503');
+    // FFmpeg stopped first: its own error is the cause.
+    expect(
+      classifyAcquisitionExit({
+        downloadCode: 1,
+        ffmpegCode: 1,
+        downloaderStderr: 'ERROR: [Errno 32] Broken pipe',
+        ffmpegStderr: 'No space left on device',
+      }).message,
+    ).toContain('No space left on device');
+    const botCheck = classifyAcquisitionExit({
+      downloadCode: 1,
+      ffmpegCode: 1,
+      downloaderStderr:
+        'ERROR: [youtube] eO3zsYsDnbI: Sign in to confirm you’re not a bot.',
+      ffmpegStderr: emptyInput,
+    });
+    expect(botCheck.code).toBe('YOUTUBE_SIGN_IN_REQUIRED');
+    expect(botCheck.message).toMatch(/Try again later/);
+    // Retrying at once would only repeat the refusal and use up the attempts.
+    expect(TRANSIENT_FAILURE_CODES.has(botCheck.code)).toBe(false);
+  });
+
+  it('runs yt-dlp with a JavaScript runtime, and cookies only when given', () => {
+    const plain = ytDlpArguments('eO3zsYsDnbI', null);
+    expect(plain[plain.indexOf('--js-runtimes') + 1]).toBe('node');
+    expect(plain).not.toContain('--cookies');
+    expect(plain.at(-1)).toBe('https://www.youtube.com/watch?v=eO3zsYsDnbI');
+    const signedIn = ytDlpArguments('eO3zsYsDnbI', '/tmp/c.txt');
+    expect(signedIn[signedIn.indexOf('--cookies') + 1]).toBe('/tmp/c.txt');
   });
 
   it('accepts the contract fixture and rejects mismatched storage keys', () => {

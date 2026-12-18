@@ -37,6 +37,7 @@ Workers act on `errorCode`:
 
 Transient (the API retries automatically while attempts remain): `DEMUCS_FAILED`, `OUTPUT_STORAGE_FAILED`,
 `QUEUE_UNAVAILABLE`, `STALLED`, `TRANSCRIPTION_FAILED`, `YOUTUBE_DOWNLOAD_FAILED`, `ACQUISITION_TIMEOUT`.
-Anything else (for example `INVALID_AUDIO`, `INVALID_JOB`, `AUDIO_TOO_LARGE`) is permanent.
+Anything else (for example `INVALID_AUDIO`, `INVALID_JOB`, `AUDIO_TOO_LARGE`) is not retried automatically.
+`YOUTUBE_SIGN_IN_REQUIRED` (YouTube's bot check) is one of these: a retry by hand can work later, or once the server has cookies.
 
 Breaking changes get a new version (`v2` schema, stream and `contractVersion`) instead of editing `v1`.
