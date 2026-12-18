@@ -28,6 +28,11 @@ export function usePartySocket(token: string | null): PartyConnection {
   const [fatal, setFatal] = useState<string | null>(null);
 
   useEffect(() => {
+    // A new token is a new connection: nothing from the previous one carries over.
+    setSnapshot(null);
+    setMics(EMPTY_MICS);
+    setConnected(false);
+    setFatal(null);
     if (!socket) return;
     let syncTimer: number | undefined;
     const sync = () => {

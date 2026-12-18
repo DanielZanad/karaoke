@@ -154,7 +154,7 @@ Existing screens were changed to match the decisions:
 - the audio output picker is gone.
 
 **Backend needs found while designing.** Each is small and gets its own tests:
-- `GET /parties`: the host's parties, open and closed (stage 6.2). Today the client remembers parties in `localStorage`.
+- `GET /parties`: the host's parties, open and closed (added in stage 6.2; the client no longer remembers parties in `localStorage`).
 - A guest-readable list of the library's ready songs for one party, so guests can add a song (stage 6.7). Guests can already add a song by ID.
 - Nothing for preparing and failure: acquisition, processing, retry and `/health/workers` already return what those screens show. The worker reports no progress percentage, so the vocals step shows the elapsed time.
 
@@ -166,7 +166,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 |---|---|---|
 | 6.0 Plan and design gaps ✅ | `feature/redesign-plan` | Confirm the decisions above, then add the missing screens to `docs/design.pen`: sign-in, lyrics editor, party list and create party, song processing and failure, upload, full-screen stage, guest errors, and the host layout on narrow screens. |
 | 6.1 Foundations ✅ | `feature/redesign-foundations` | Tokens as CSS variables, self-hosted fonts and icons. The base components: Button (tones and states), Icon Button, Play Button, Input, Search Field, Toggle, Code Cell, Nav Item, Status Badge, Level Meter, Avatar, Artwork, Slider and Dialog. A development-only page shows them all next to the Pencil export. |
-| 6.2 Shell and sign-in | `feature/redesign-shell` | Sidebar (navigation, your parties, live session card, user menu) and its collapsed rail, the routing for the new pages, the Playback Bar, the sign-in / first-account screen, and the Parties page with `GET /parties`. |
+| 6.2 Shell and sign-in ✅ | `feature/redesign-shell` | Sidebar (navigation, your parties, live session card, user menu) and its collapsed rail, the routing for the new pages, the Playback Bar, the sign-in / first-account screen, and the Parties page with `GET /parties`. |
 | 6.3 Library and search | `feature/redesign-library` | The Music Library page: search, filters, results with add → downloading → in library, the preparing card, up next, recently added, the library list with delete, and upload. |
 | 6.4 Song player | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
 | 6.5 Lyrics editor | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
@@ -177,7 +177,14 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 **Progress:**
 - **6.0** done on 2026-12-17. The decisions are confirmed, the technical choices are made, and the missing screens are in `docs/design.pen` (see *Design coverage*).
 - **6.1** done on 2026-12-17. The tokens, fonts, icons and the 14 base components are in `web/client/src/ui`, with tested logic in `logic.ts`. `/dev/ui` (development only) shows them next to the design exports. The old stylesheet sits in a `legacy` cascade layer: the old screens are pixel-identical to before, and the new components never inherit its element styles. Lucide no longer ships brand icons, so the design's YouTube icon becomes `MonitorPlay`.
-- Next: 6.2 Shell and sign-in.
+- **6.2** done on 2026-12-17.
+  - **Routing:** `react-router` routes as planned, with the old `?song=` links redirected.
+  - **Shell:** the sidebar (pages, your parties, live session card, account menu) folds into a rail below 1360 px.
+  - **New screens:** the sign-in / first-account screen, and the Parties page (start with rules, copy the join link, close in a dialog), backed by the new `GET /parties` with counts.
+  - **Playback Bar:** the open party's connection, mixer and instrumental moved into `PartyContext`, playing through one `AudioPlayer` (`src/audio`). The music and guest microphones keep running while the host browses, and the bar controls them.
+  - **Old screens:** library, song, editor and host party keep their look inside the shell until their stages. `/party/:id/stage` shows the old party page without the shell (6.6 designs it), and `/join` is a small code form (6.7 designs it).
+  - **Left out of the bar:** "previous" (the API has no previous song) and the guide vocal (stage 6.4).
+- Next: 6.3 Library and search.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.

@@ -3,6 +3,7 @@ import type { PartyRepository, PartyStore } from './party.ports.js';
 import type {
   ParticipantRecord,
   PartyRecord,
+  PartySummary,
   QueueItemRecord,
   QueueItemStatus,
   QueueSongSummary,
@@ -50,6 +51,31 @@ export class InMemoryPartyRepository implements PartyRepository {
     };
     this.songs.set(record.id, record);
     return record;
+  }
+
+  async listHostParties(
+    hostUserId: string,
+    limit: number,
+  ): Promise<PartySummary[]> {
+    return [...this.parties.values()]
+      .filter((party) => party.hostUserId === hostUserId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((party) => {
+        const guests = [...this.participants.values()].filter(
+          (p) => p.partyId === party.id && p.role === 'GUEST',
+        );
+        const items = [...this.items.values()].filter(
+          (item) => item.partyId === party.id,
+        );
+        return {
+          party,
+          guestCount: guests.length,
+          activeGuestCount: guests.filter((p) => p.status !== 'LEFT').length,
+          queuedCount: items.filter((item) => item.status === 'QUEUED').length,
+          playedCount: items.filter((item) => item.status === 'PLAYED').length,
+        };
+      });
   }
 
   async findParty(id: string) {

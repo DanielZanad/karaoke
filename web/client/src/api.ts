@@ -62,6 +62,23 @@ export interface PartyInfo {
   joinUrl?: string | null;
 }
 
+export interface PartySettings {
+  allowDuplicateRequests: boolean;
+  /** Songs one guest may have waiting in the queue; null means no limit. */
+  maxQueuedPerParticipant: number | null;
+}
+
+/** One of the host's parties, as `GET /parties` lists it. */
+export interface HostParty extends PartyInfo {
+  settings: PartySettings;
+  createdAt: string;
+  closedAt: string | null;
+  guestCount: number;
+  activeGuestCount: number;
+  queuedCount: number;
+  playedCount: number;
+}
+
 export interface Participant {
   id: string;
   displayName: string;
@@ -341,8 +358,18 @@ export class ApiClient {
     return this.request<unknown>(`/songs/acquisitions/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
   }
 
-  createParty(name: string) {
-    return this.request<PartySession>('/parties', { method: 'POST', body: JSON.stringify({ name }) });
+  createParty(name: string, settings: Partial<PartySettings> = {}) {
+    return this.request<PartySession>('/parties', { method: 'POST', body: JSON.stringify({ name, ...settings }) });
+  }
+
+  /** The signed-in host's parties, open ones first. */
+  parties() {
+    return this.request<{ parties: HostParty[] }>('/parties').then((body) => body.parties);
+  }
+
+  /** Closes the party (needs the party's host token, not the account token). */
+  closeParty(partyId: string) {
+    return this.request<{ party: PartyInfo }>(`/parties/${encodeURIComponent(partyId)}/close`, { method: 'POST' });
   }
 
   hostSession(partyId: string) {

@@ -415,7 +415,7 @@ Composition: `AuthModule` (`src/auth.module.ts`) and `PartiesModule` (`src/parti
 
 ### Routes
 
-All party routes except `by-code/*` require `Authorization: Bearer <participantToken>`; `POST /parties` and `host-session` require the user `accessToken`.
+All party routes except `by-code/*` require `Authorization: Bearer <participantToken>`; `GET /parties`, `POST /parties` and `host-session` require the user `accessToken`.
 
 | Method | Route | Who | Purpose |
 |---|---|---|---|
@@ -423,6 +423,7 @@ All party routes except `by-code/*` require `Authorization: Bearer <participantT
 | `POST` | `/auth/login` | anyone | `{ email, password }` → session (200) |
 | `GET` | `/auth/me` | user | Current user |
 | `POST` | `/parties` | user | `{ name, allowDuplicateRequests?, maxQueuedPerParticipant? }` → `{ party (with roomCode, joinUrl), participant, participantToken }` |
+| `GET` | `/parties` | user | The host's 50 newest parties, open ones first, each with `guestCount`, `activeGuestCount`, `queuedCount` and `playedCount` |
 | `GET` | `/parties/by-code/:roomCode` | anyone | Public preview (name, status, joinUrl, participant count) |
 | `POST` | `/parties/by-code/:roomCode/join` | anyone | `{ displayName }` → guest session; rejects closed/full parties |
 | `POST` | `/parties/:partyId/host-session` | host user | Rotates and returns the host participant token |
@@ -594,7 +595,7 @@ Every lyrics a song uses is kept as a `LyricsVersion` row that is never changed 
 
 `GET /songs/:id/lyrics` also returns `versionId` (null for `NOT_FOUND`) and `provider`.
 
-The client's editor is at `/?song=<id>&edit=lyrics` (the song page links to it): two timelines (the whole song, and a zoomed strip around the playhead where line markers can be dragged), tap-along timing, ±0.1/0.5 s nudges, typed times, a live preview, undo/redo, keyboard shortcuts, listening with or without vocals at 0.5–1× speed, and the version list with restore. The editing rules are in `web/client/src/lyrics-editor.ts`.
+The client's editor is at `/songs/<id>/lyrics` (the song page links to it): two timelines (the whole song, and a zoomed strip around the playhead where line markers can be dragged), tap-along timing, ±0.1/0.5 s nudges, typed times, a live preview, undo/redo, keyboard shortcuts, listening with or without vocals at 0.5–1× speed, and the version list with restore. The editing rules are in `web/client/src/lyrics-editor.ts`.
 
 ## Lyrics transcribed from the vocals
 

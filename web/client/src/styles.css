@@ -48,7 +48,6 @@ h2 { font-size: 1.15rem; }
 .small { font-size: 0.85rem; }
 .error { color: var(--legacy-danger); margin: 0; }
 .warn-text { color: var(--legacy-accent); margin: 0; }
-.recent { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
 .library { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
 .library li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .library li .danger { margin-left: auto; }

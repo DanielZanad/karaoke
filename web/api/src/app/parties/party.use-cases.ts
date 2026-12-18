@@ -27,8 +27,12 @@ import type {
   ParticipantRecord,
   PartyRecord,
   PartySnapshot,
+  PartySummary,
   QueueItemStatus,
 } from './party.types.js';
+
+/** How many of the host's parties the party list shows. */
+const HOST_PARTY_LIST_LIMIT = 50;
 
 export interface PartyUseCaseOptions {
   /**
@@ -106,6 +110,18 @@ export class PartyUseCases {
     throw new ConflictError(
       'Could not allocate a unique room code, try again',
       'ROOM_CODE_EXHAUSTED',
+    );
+  }
+
+  /** The host's own parties, open ones first, then the newest. */
+  async listHostParties(hostUserId: string): Promise<PartySummary[]> {
+    const parties = await this.parties.listHostParties(
+      hostUserId,
+      HOST_PARTY_LIST_LIMIT,
+    );
+    return parties.sort(
+      (a, b) =>
+        Number(b.party.status === 'OPEN') - Number(a.party.status === 'OPEN'),
     );
   }
 

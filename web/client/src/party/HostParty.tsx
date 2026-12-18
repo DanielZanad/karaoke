@@ -1,16 +1,16 @@
 import QRCode from 'qrcode';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react';
-import { ApiClient, ApiError, type Lyrics, type Participant, type PartySnapshot, type QueueItem } from '../api';
+import { useEffect, useMemo, useReducer, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router';
+import type { ApiClient, Participant, PartySnapshot, QueueItem } from '../api';
 import { KaraokeView } from '../KaraokeView';
 import { LyricsPicker, useLyricsOffset } from '../LyricsPicker';
 import { SongSearch } from '../SongSearch';
-import { PartyMixer } from '../rtc/party-mixer';
+import type { PartyMixer } from '../rtc/party-mixer';
 import { useJoinLink } from './joinUrl';
 import { LevelMeter } from './LevelMeter';
-import { usePartySocket } from './usePartySocket';
+import { useParty, type OpenParty } from './PartyContext';
 import type { MicSnapshot, MicState } from './socket';
 
-const hostTokenKey = (partyId: string) => `karaoke.host.${partyId}`;
 const RECENT_SONGS_KEY = 'karaoke.recentSongs';
 
 function errorText(error: unknown): string {
@@ -24,107 +24,28 @@ function useForceUpdate(): () => void {
 /**
  * Host view of a party, meant for the PC connected to the speakers: the
  * stage (instrumental + lyrics), the live mixer for guest phones, the room
- * code / QR, and the queue.
+ * code / QR, and the queue. The connection, mixer and music live in the
+ * party context, so they keep running on other pages.
  */
-export function HostPartyPage({
-  userApi,
-  partyId,
-  onUnauthorized,
-}: {
-  userApi: ApiClient;
-  partyId: string;
-  onUnauthorized: () => void;
-}) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(hostTokenKey(partyId)));
-  const [error, setError] = useState<string | null>(null);
-  const renewed = useRef(false);
+export function HostPartyPage({ userApi, partyId }: { userApi: ApiClient; partyId: string }) {
+  const { open, openParty } = useParty();
+  useEffect(() => openParty(partyId), [openParty, partyId]);
 
-  const renew = useCallback(async () => {
-    try {
-      const session = await userApi.hostSession(partyId);
-      localStorage.setItem(hostTokenKey(partyId), session.participantToken);
-      setToken(session.participantToken);
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) onUnauthorized();
-      else setError(errorText(caught));
-    }
-  }, [userApi, partyId, onUnauthorized]);
-
+  const party = open?.partyId === partyId ? open : null;
+  // Jump to the queue from the sidebar's Queue entry.
+  const hash = useLocation().hash;
+  const ready = !!party?.snapshot;
   useEffect(() => {
-    if (!token) void renew();
-  }, [token, renew]);
+    if (ready && hash === '#queue') document.getElementById('queue')?.scrollIntoView({ block: 'start' });
+  }, [ready, hash]);
 
-  const connection = usePartySocket(token);
-  const partyApi = useMemo(() => new ApiClient(token), [token]);
-
-  // A stale or rotated host token: get a fresh host session once.
-  useEffect(() => {
-    if (!connection.fatal) return;
-    if (connection.fatal === 'PARTY_CLOSED') return setError('This party is closed.');
-    if (renewed.current) return setError(`Could not join the party (${connection.fatal}).`);
-    renewed.current = true;
-    localStorage.removeItem(hostTokenKey(partyId));
-    setToken(null);
-  }, [connection.fatal, partyId]);
-
-  if (error) return <main className="panel"><p className="error" role="alert">{error}</p></main>;
-  if (!token || !connection.snapshot || !connection.socket)
+  if (party?.error) return <main className="panel"><p className="error" role="alert">{party.error}</p></main>;
+  if (!party?.snapshot || !party.socket)
     return <main className="panel"><p className="muted">Connecting to the party…</p></main>;
-  return (
-    <HostRoom
-      userApi={userApi}
-      partyApi={partyApi}
-      snapshot={connection.snapshot}
-      mics={connection.mics}
-      socket={connection.socket}
-      connected={connection.connected}
-    />
-  );
+  return <HostRoom userApi={userApi} party={party} snapshot={party.snapshot} />;
 }
 
-function HostRoom({
-  userApi,
-  partyApi,
-  snapshot,
-  mics,
-  socket,
-  connected,
-}: {
-  userApi: ApiClient;
-  partyApi: ApiClient;
-  snapshot: PartySnapshot;
-  mics: MicSnapshot;
-  socket: NonNullable<ReturnType<typeof usePartySocket>['socket']>;
-  connected: boolean;
-}) {
-  const partyId = snapshot.party.id;
-  const [mixer, setMixer] = useState<PartyMixer | null>(null);
-  const [replaced, setReplaced] = useState(false);
-  const iceConfig = useMemo(() => {
-    let cached: Promise<RTCConfiguration> | null = null;
-    return () => (cached ??= partyApi.rtcConfig(partyId).catch(() => ({ iceServers: [] })));
-  }, [partyApi, partyId]);
-
-  useEffect(() => {
-    const onReplaced = () => {
-      mixer?.standDown();
-      setReplaced(true);
-    };
-    socket.on('mic:mixer-replaced', onReplaced);
-    return () => {
-      socket.off('mic:mixer-replaced', onReplaced);
-    };
-  }, [socket, mixer]);
-
-  useEffect(() => () => void mixer?.close(), [mixer]);
-
-  const startMixer = async () => {
-    const next = mixer ?? new PartyMixer(socket, iceConfig);
-    await next.start();
-    setReplaced(false);
-    setMixer(next);
-  };
-
+function HostRoom({ userApi, party, snapshot }: { userApi: ApiClient; party: OpenParty; snapshot: PartySnapshot }) {
   return (
     <main className="party">
       <section className="stage">
@@ -133,21 +54,21 @@ function HostRoom({
             <h1>{snapshot.party.name}</h1>
             <p className="muted">
               Room code <strong className="code">{snapshot.party.roomCode}</strong>
-              {!connected && <span className="badge warn">reconnecting…</span>}
+              {!party.connected && <span className="badge warn">reconnecting…</span>}
             </p>
           </div>
         </div>
-        <HostStage userApi={userApi} partyApi={partyApi} snapshot={snapshot} mixer={mixer} />
-        <QueuePanel userApi={userApi} partyApi={partyApi} snapshot={snapshot} />
+        <HostStage userApi={userApi} party={party} />
+        <QueuePanel userApi={userApi} partyApi={party.partyApi} snapshot={snapshot} />
       </section>
       <aside className="side">
         <JoinCard configuredUrl={snapshot.party.joinUrl} roomCode={snapshot.party.roomCode} />
         <MixerPanel
-          mixer={mixer}
-          replaced={replaced}
-          onStart={startMixer}
+          mixer={party.mixer}
+          replaced={party.replaced}
+          onStart={party.startMixer}
           participants={snapshot.participants}
-          mics={mics}
+          mics={party.mics}
         />
       </aside>
     </main>
@@ -156,50 +77,15 @@ function HostRoom({
 
 function HostStage({
   userApi,
-  partyApi,
-  snapshot,
-  mixer,
+  party,
 }: {
   /** The host's account: choosing lyrics and their timing needs it. */
   userApi: ApiClient;
-  partyApi: ApiClient;
-  snapshot: PartySnapshot;
-  mixer: PartyMixer | null;
+  party: OpenParty;
 }) {
-  const partyId = snapshot.party.id;
-  const current = snapshot.queue.find((item) => item.id === snapshot.playback.queueItemId) ?? null;
+  const { current, player, lyrics, lyricsError, setLyrics, setLyricsError, playbackError, setPlaybackError } = party;
   const songId = current?.song.playable ? current.song.id : null;
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [lyrics, setLyrics] = useState<Lyrics | null>(null);
-  const [lyricsError, setLyricsError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const changeOffset = useLyricsOffset(userApi, songId ?? '', setLyrics, setError);
-
-  useEffect(() => {
-    setAudioUrl(null);
-    setLyrics(null);
-    setLyricsError(null);
-    if (!songId) return;
-    let cancelled = false;
-    partyApi.assetUrl(songId, 'instrumental').then(
-      (url) => !cancelled && setAudioUrl(url),
-      (caught: unknown) => !cancelled && setError(errorText(caught)),
-    );
-    partyApi.lyrics(songId).then(
-      (next) => !cancelled && setLyrics(next),
-      (caught: unknown) => !cancelled && setLyricsError(errorText(caught)),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [partyApi, songId]);
-
-  const report = useCallback(
-    (action: 'play' | 'pause' | 'seek' | 'complete', body: object) =>
-      partyApi.playback(partyId, action, body).catch((caught: unknown) => setError(errorText(caught))),
-    [partyApi, partyId],
-  );
-  const attach = useMemo(() => (mixer ? (element: HTMLAudioElement) => mixer.attachInstrumental(element) : undefined), [mixer]);
+  const changeOffset = useLyricsOffset(userApi, songId ?? '', setLyrics, setPlaybackError);
 
   if (!current)
     return (
@@ -213,25 +99,12 @@ function HostStage({
         {current.song.title}
         {current.song.artist && <span className="muted"> — {current.song.artist}</span>}
       </h2>
-      {error && <p className="error" role="alert">{error}</p>}
+      {playbackError && <p className="error" role="alert">{playbackError}</p>}
       {!current.song.playable && (
         <p className="muted">{current.song.processing ? 'This song is still being processed…' : 'This song has no instrumental yet.'}</p>
       )}
-      {audioUrl && (
-        <KaraokeView
-          key={current.id}
-          audioUrl={audioUrl}
-          lyrics={lyrics}
-          lyricsError={lyricsError}
-          onAudioElement={attach}
-          autoPlay={snapshot.playback.status === 'PLAYING'}
-          startAtMs={snapshot.playback.positionMs}
-          onPlay={() => void report('play', { queueItemId: current.id })}
-          onPause={(positionMs) => void report('pause', { positionMs })}
-          onSeek={(positionMs) => void report('seek', { positionMs })}
-          onEnded={() => void report('complete', { queueItemId: current.id })}
-          onOffsetChange={songId ? changeOffset : undefined}
-        />
+      {songId && player && (
+        <KaraokeView player={player} lyrics={lyrics} lyricsError={lyricsError} onOffsetChange={changeOffset} />
       )}
       {songId && (
         <LyricsPicker
@@ -285,7 +158,7 @@ function QueuePanel({
   };
 
   return (
-    <section className="queue">
+    <section className="queue" id="queue">
       <h2>Queue</h2>
       {upcoming.length === 0 && <p className="muted">The queue is empty.</p>}
       <ol>
