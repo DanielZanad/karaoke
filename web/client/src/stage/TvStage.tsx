@@ -8,6 +8,7 @@ import { upNext } from '../library/library';
 import { useParty, type OpenParty } from '../party/PartyContext';
 import { clock, remaining } from '../shell/format';
 import { Avatar, Button } from '../ui';
+import { usePageTitle } from '../ui/usePageTitle';
 import { isFullscreenKey, sliderPercent } from '../ui/logic';
 import { TvJoinCard } from './JoinCard';
 import { leaveStageFullscreen } from './openStage';
@@ -113,6 +114,7 @@ export function TvStage({ partyId }: { partyId: string }) {
   const navigate = useNavigate();
   useEffect(() => openParty(partyId), [openParty, partyId]);
   const party = open?.partyId === partyId ? open : null;
+  usePageTitle(party?.snapshot && `${party.snapshot.party.name}, stage`);
   const [full, setFull] = useState(() => document.fullscreenElement !== null);
   const wasFull = useRef(full);
 

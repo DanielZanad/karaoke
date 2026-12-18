@@ -151,7 +151,7 @@ export function VersionsPanel({ choices, placeholder, onClose }: { choices: Lyri
           type="button"
           className="k-versions__more"
           tabIndex={-1}
-          onClick={() => list.current?.scrollBy({ top: list.current.clientHeight * 0.8, behavior: 'smooth' })}
+          onClick={() => list.current?.scrollBy({ top: list.current.clientHeight * 0.8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         >
           <ChevronDown size={12} aria-hidden />
           {count(below, 'more version')}

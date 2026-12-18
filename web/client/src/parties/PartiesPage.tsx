@@ -4,9 +4,11 @@ import { useNavigate } from 'react-router';
 import type { HostParty } from '../api';
 import { useJoinLink } from '../party/joinUrl';
 import { useParty } from '../party/PartyContext';
+import { useCopyLink } from '../party/useCopyLink';
 import { openStage } from '../stage/openStage';
 import { count, partyFacts, spacedCode } from '../shell/format';
-import { Button, Dialog, StatusBadge, TextField, Toggle } from '../ui';
+import { Button, Dialog, ErrorBanner, Loading, SkeletonRows, StatusBadge, TextField, Toggle } from '../ui';
+import { usePageTitle } from '../ui/usePageTitle';
 import './PartiesPage.css';
 
 const SONGS_PER_GUEST = 3;
@@ -27,26 +29,14 @@ function useMinuteClock(): Date {
 
 function CopyJoinLink({ party }: { party: HostParty }) {
   const link = useJoinLink(party.roomCode, party.joinUrl);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  const copy = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setCopied(true);
-    } catch {
-      // No clipboard (plain HTTP on another device): let the host copy it by hand.
-      window.prompt('Copy the join link:', link.url);
-    }
-  };
+  const { copied, copy, dialog } = useCopyLink();
   return (
-    <Button tone="ghost" icon={copied ? Check : Link2} disabled={!link} onClick={() => void copy()} title={link?.url}>
-      {copied ? 'Copied' : 'Copy join link'}
-    </Button>
+    <>
+      <Button tone="ghost" icon={copied ? Check : Link2} disabled={!link} onClick={() => link && void copy(link.url)} title={link?.url}>
+        {copied ? 'Copied' : 'Copy join link'}
+      </Button>
+      {dialog}
+    </>
   );
 }
 
@@ -179,6 +169,7 @@ function NewPartyForm({ nameInput }: { nameInput: RefObject<HTMLInputElement | n
 /** The host's parties: the open one to jump back into, closed ones, and a new one. */
 export function PartiesPage() {
   const { parties, partiesError, refreshParties, closeParty, open } = useParty();
+  usePageTitle('Parties');
   const now = useMinuteClock();
   const nameInput = useRef<HTMLInputElement>(null);
   const [closing, setClosing] = useState<HostParty | null>(null);
@@ -215,7 +206,7 @@ export function PartiesPage() {
       <header className="k-parties__header">
         <div className="k-parties__titles">
           <p className="k-micro k-parties__kicker">
-            Host · {count(parties?.length ?? 0, 'party', 'parties')} · {openParties.length} open
+            {parties ? `Host · ${count(parties.length, 'party', 'parties')} · ${openParties.length} open` : 'Host'}
           </p>
           <h1 className="k-title">Parties</h1>
           <p className="k-parties__sub">Open a party on the PC connected to the speakers. Guests join with its code.</p>
@@ -227,8 +218,8 @@ export function PartiesPage() {
 
       <div className="k-parties__grid">
         <div className="k-parties__lists">
-          {partiesError && <p className="k-parties__error" role="alert">{partiesError}</p>}
-          {parties === null && !partiesError && <p className="k-parties__muted">Loading parties…</p>}
+          {partiesError && <ErrorBanner onRetry={refreshParties}>{parties ? 'The list may be out of date. ' : 'Your parties could not be loaded. '}{partiesError}</ErrorBanner>}
+          {parties === null && !partiesError && <Loading label="Loading your parties…"><SkeletonRows count={4} end={110} /></Loading>}
           {parties?.length === 0 && (
             <div className="k-parties__empty">
               <PartyPopper size={28} aria-hidden />

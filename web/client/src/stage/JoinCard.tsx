@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { PartyInfo } from '../api';
 import { useJoinLink, type JoinLink } from '../party/joinUrl';
+import { useCopyLink } from '../party/useCopyLink';
 import { spacedCode } from '../shell/format';
 import { Button } from '../ui';
 import { useDismiss } from '../ui/useDismiss';
@@ -29,30 +30,11 @@ function Code({ code }: { code: string }) {
 
 const scanText = (link: JoinLink | null) => `Scan or go to ${link ? joinAddress(link.url) : '…'}`;
 
-export function useCopied(): [boolean, (text: string) => Promise<void>] {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch {
-      // No clipboard (plain HTTP on another device): let the host copy it by hand.
-      window.prompt('Copy the join link:', text);
-    }
-  };
-  return [copied, copy];
-}
-
 /** How guests join: the code, and a small QR code that opens into one a phone can scan from the couch. */
 export function JoinCard({ party }: { party: PartyInfo }) {
   const link = useJoinLink(party.roomCode, party.joinUrl);
   const [open, setOpen] = useState(false);
-  const [copied, copy] = useCopied();
+  const { copied, copy, dialog } = useCopyLink();
   const root = useRef<HTMLDivElement>(null);
   const panel = useId();
   useDismiss(root, open, () => setOpen(false));
@@ -83,6 +65,7 @@ export function JoinCard({ party }: { party: PartyInfo }) {
           )}
         </div>
       )}
+      {dialog}
       {link?.warning && (
         <p className="k-join-card__warning"><TriangleAlert size={12} aria-hidden />{link.warning}</p>
       )}

@@ -2,7 +2,7 @@ import { Check, Info, Library, Mic, MicOff, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, type ApiClient, type PartySnapshot, type PartySong } from '../api';
 import { songClock } from '../library/library';
-import { Artwork, Button, Dialog, IconButton, SearchField } from '../ui';
+import { Artwork, Button, Dialog, ErrorBanner, IconButton, Loading, SearchField, SkeletonRows } from '../ui';
 import { AppBar } from './Brand';
 import { ownRequests, picks, placeText, requestsText, type MicFace } from './guest';
 
@@ -96,9 +96,9 @@ export function AddSongScreen({
         shortcut={null}
         enterKeyHint="search"
       />
-      {error && <p className="k-guest__error" role="alert">{error}{!songs && <> <button type="button" onClick={() => void load()}>Try again</button></>}</p>}
+      {error && <ErrorBanner onRetry={songs ? undefined : load}>{error}</ErrorBanner>}
       {full && <p className="k-guest__notice" role="status">You have {own} {own === 1 ? 'song' : 'songs'} waiting, the most this party allows. Sing one or remove one to add another.</p>}
-      {!songs && !error && <p className="k-guest__looking" role="status">Loading the songs…</p>}
+      {!songs && !error && <Loading label="Loading the songs…"><SkeletonRows end={44} /></Loading>}
       {songs && rows.length === 0 && (
         <p className="k-guest__looking">{songs.length === 0 ? 'The host has no songs yet.' : `No song matches “${query.trim()}”.`}</p>
       )}

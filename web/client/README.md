@@ -68,18 +68,29 @@ The redesign (roadmap Phase 6 in the root `CLAUDE.md`) builds on `src/ui`, the c
 
 - **Tokens:** `src/ui/tokens.css` holds the design's variables as CSS custom properties (`--bg`,
   `--green`, `--radius-md`…) and the type scale (`.k-display`, `.k-title`… `.k-readout`).
+- **Base styles:** `src/ui/base.css` has the few element rules every screen starts from, in a `base`
+  cascade layer so any component rule wins.
 - **Fonts:** Hanken Grotesk and Space Mono are bundled from `@fontsource` (no font CDN: parties
   often run without internet).
 - **Icons:** `lucide-react`.
 - **Components:** `Button`, `IconButton`, `PlayButton`, `TextField`, `SearchField`, `Toggle`,
   `CodeField`, `Chip`, `NavItem`, `StatusBadge`, `LevelMeter`, `Avatar`, `Artwork`,
-  `VideoThumbnail`, `Slider` and `Dialog`, each with its own stylesheet. Their pure logic is in `src/ui/logic.ts`, with tests.
+  `VideoThumbnail`, `Slider`, `Dialog`, `Skeleton`, `ErrorBanner` and `PageProblem`, each with its
+  own stylesheet. Their pure logic is in `src/ui/logic.ts`, with tests.
 - **Gallery:** in development, `/dev/ui` shows every component and state next to the matching
   export from the design file (`src/dev/design/*.webp`). The gallery is left out of production
   builds.
 
-Every screen now uses `src/ui`. `src/styles.css` only holds the old element styles, inside a `legacy`
-cascade layer so the new components always take precedence; stage 6.8 deletes it.
+Patterns every page follows:
+
+- **Loading:** `Loading` wraps the skeletons and says what is loading to screen readers.
+- **Problems:** `ErrorBanner` when part of a page fails, `PageProblem` when all of it does, with "Try
+  again" when that can help. A page that throws shows `shell/CrashScreen.tsx`.
+- **Titles:** `usePageTitle` names the browser tab and announces the page change.
+- **Leaving with unsaved changes:** `editor/useLeaveGuard.ts` also holds the browser's Back button. It
+  needs react-router's data router, which `App.tsx` creates with a single route around `<Routes>`.
+- **Quiet text:** `--text-3` is the darkest colour that still reads at 4.5:1 on every surface. Don't
+  dim text below it.
 
 ## How the microphones work
 

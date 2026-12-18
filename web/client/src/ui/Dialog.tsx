@@ -13,7 +13,8 @@ type DialogProps = {
   tone?: 'default' | 'danger';
   confirmLabel: string;
   confirmIcon?: LucideIcon;
-  cancelLabel?: string;
+  /** Null when there is nothing to cancel, only something to read. */
+  cancelLabel?: string | null;
   onConfirm: () => void;
   /** Called for the cancel button, Escape and a click outside the panel. */
   onCancel: () => void;
@@ -82,9 +83,11 @@ export function Dialog({
             </div>
           </div>
           <div className="k-dialog__actions">
-            <Button tone="secondary" onClick={onCancel} disabled={busy} autoFocus>
-              {cancelLabel}
-            </Button>
+            {cancelLabel !== null && (
+              <Button tone="secondary" onClick={onCancel} disabled={busy} autoFocus>
+                {cancelLabel}
+              </Button>
+            )}
             <Button
               tone={tone === 'danger' ? 'danger' : 'primary'}
               className="k-dialog__confirm"

@@ -57,7 +57,7 @@ The MVP (roadmap phases 0–5) was built on the `mvp` branch. From now on:
 
 ## Roadmap
 
-### Phase 6 — Redesign (next)
+### Phase 6 — Redesign (done)
 
 Rebuild the client from the Pencil design in [`docs/design.pen`](docs/design.pen) without losing anything that works today. The design is the source of truth for the look. The behavior stays as it is unless this plan says otherwise.
 
@@ -72,7 +72,7 @@ Rebuild the client from the Pencil design in [`docs/design.pen`](docs/design.pen
 |---|---|
 | Surfaces | `$bg` #101210, `$bg-2` #181C19, `$surface` #202720, `$surface-2` #29312A, `$border` #303A32, `$border-strong` #45524A |
 | Accent | `$green` #1ED760, `$green-2` #16A34A, `$green-muted` #86C99A, `$green-a14`, `$green-a40`, `$muted-a10` |
-| Text and signal | `$text` #F5F7F5, `$text-2` #A1AAA3, `$text-3` #6B756D, `$white-a08`, `$amber` #F2B544, `$red` #FF6B5E |
+| Text and signal | `$text` #F5F7F5, `$text-2` #A1AAA3, `$text-3` #869087, `$white-a08`, `$amber` #F2B544, `$red` #FF6B5E |
 | Type | Hanken Grotesk (UI): display 48/700, title 28/700, heading 18/600, body 15/400, caption 13/500. Space Mono: micro 10, readout 28. |
 | Shape | radius 6/8/12/16; spacing on a 4 px base (4–48); elevation flat, raised, glow |
 
@@ -172,7 +172,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | 6.5 Lyrics editor ✅ | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
 | 6.6 Host party stage ✅ | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
 | 6.7 Guest flow ✅ | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
-| 6.8 States and polish | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
+| 6.8 States and polish ✅ | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
 
 **Progress:**
 - **6.0** done on 2026-12-17. The decisions are confirmed, the technical choices are made, and the missing screens are in `docs/design.pen` (see *Design coverage*).
@@ -201,7 +201,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **Timelines:** the whole song, and a 30 s window that follows the playhead (or the selected line while paused). Dragging moves a line by the distance dragged.
   - **Lines:** each row has its time, text and actions, and says which earlier line it is out of order with. Tab stays within the selected line; the arrow keys change lines.
   - **Versions:** save as the next number with a note, open an old version, or restore it.
-  - **Unsaved changes:** the header counts them. Leaving through a button or any link in the app now asks in a dialog (the sidebar used to discard them silently). The browser's Back button doesn't ask yet: that needs react-router's data router.
+  - **Unsaved changes:** the header counts them. Leaving through a button or any link in the app now asks in a dialog (the sidebar used to discard them silently). The browser's Back button asks too since 6.8.
   - **Kept, though not in the design:** the choice of what to listen to (full song, instrumental, vocals). Skips stay at 3 s, where the design shows 5 s.
 - **6.6** done on 2026-12-18. The code is in `web/client/src/stage`.
   - **Party page (`/party/:id`):** the session header with the join card (a click enlarges the QR code), the stage with the singer, lyrics and transport, the microphone cards, and the queue. The song card opens the lyrics timing and versions. The Playback Bar is hidden here, because the stage has the same controls.
@@ -227,7 +227,13 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - "Test my mic" sits under the player's faders, also in full screen. The host hears their voice over the song through the same processing as the party's mixer, with the level, volume and choice of microphone. Closing the panel keeps the mic on; leaving the song turns it off.
   - The microphone and volume are kept in the browser (`src/rtc/hostMic.ts`), and the party's mixer starts from them.
   - The full screen's exit button moved to the window's top right corner.
-- Next: 6.8 States and polish.
+- **6.8** done on 2026-12-18. It touches every client folder; the API did not change.
+  - **Loading and problems:** skeletons instead of "Loading…", and errors with "Try again" where that can help. An unreachable server and a server fault are said in plain words, and a page that crashes offers to reload.
+  - **Dialogs:** copying the join link without clipboard access (plain HTTP) shows the link in a dialog instead of `window.prompt`. The browser's Back button now asks before dropping unsaved lyrics.
+  - **Accessibility:** a "Skip to the page" link, a main landmark, a title for every page (also announced), labels that match the visible text, and visible focus on every stop. `$text-3` became #869087, in the design too, because the old grey was below WCAG AA.
+  - **Old CSS:** `styles.css` is gone; `ui/base.css` holds the few element rules left.
+  - **Not in the design, added:** the skeletons, the error banner and page, the copy dialog and the favicon.
+- Phase 6 is complete. The real-device checks are in the open items below.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.

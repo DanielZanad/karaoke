@@ -1,0 +1,10 @@
+/* Appears after a moment, so fast answers don't flash it. */
+.k-loading { animation: k-loading-in 160ms 140ms both; }
+@keyframes k-loading-in { from { opacity: 0; } }
+.k-skeleton { display: block; flex: none; max-width: 100%; border-radius: var(--radius-sm); background: var(--white-a08); animation: k-skeleton 1.4s ease-in-out infinite alternate; }
+.k-skeleton[data-soft] { background: var(--white-a04); }
+@keyframes k-skeleton { from { opacity: 1; } to { opacity: 0.45; } }
+.k-skeleton-rows { display: flex; flex-direction: column; gap: 4px; }
+.k-skeleton-rows > span { display: flex; align-items: center; gap: 16px; padding: 10px 12px; }
+.k-skeleton-rows > span > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .k-loading, .k-skeleton { animation: none; } }

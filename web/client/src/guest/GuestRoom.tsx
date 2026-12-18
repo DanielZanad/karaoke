@@ -176,7 +176,7 @@ function MicStage({ mic, status, myTurn, onTurnOn }: { mic: GuestMicrophone; sta
       <div className="k-guest__mic">
         <button
           type="button"
-          aria-label={!status.enabled ? 'Turn on my microphone' : on ? 'Mute my microphone' : 'Unmute my microphone'}
+          aria-label={`${label}: ${!status.enabled ? 'turn on' : on ? 'mute' : 'unmute'} my microphone`}
           onClick={() => (status.enabled ? mic.setMuted(!status.muted) : onTurnOn())}
         >
           {face === 'live' || face === 'connecting' ? <Mic aria-hidden /> : <MicOff aria-hidden />}

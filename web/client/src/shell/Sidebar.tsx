@@ -47,11 +47,12 @@ function UserMenu({ session, onSignOut }: { session: Session; onSignOut: () => v
         className="k-user__toggle"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${name}, account menu`}
         onClick={() => setOpen(!open)}
       >
         <Avatar name={name} decorative className="k-user__avatar" />
-        <span className="k-user__text">
+        {/* Also says it when the sidebar is a rail and the name is hidden. */}
+        <span className="k-visually-hidden">{name}, account menu</span>
+        <span className="k-user__text" aria-hidden>
           <span className="k-user__name">{name}</span>
           <span className="k-user__role">Host</span>
         </span>

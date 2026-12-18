@@ -1,13 +1,14 @@
 import { Captions, FileAudio, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ApiError, type ApiClient, type Lyrics, type Song } from '../api';
+import { ApiError, isMissing, type ApiClient, type Lyrics, type Song } from '../api';
 import { songBadge, songGroup } from '../library/library';
 import { useShellLibrary } from '../library/useLibrary';
 import { WorkerBanner } from '../library/WorkerBanner';
 import { useParty } from '../party/PartyContext';
-import { Artwork, Button, Dialog, StatusBadge } from '../ui';
+import { Artwork, Button, Dialog, ErrorBanner, Loading, PageProblem, Skeleton, StatusBadge } from '../ui';
 import { useFullscreen } from '../ui/useFullscreen';
+import { usePageTitle } from '../ui/usePageTitle';
 import { useLyricsChoices, useLyricsOffset } from '../useLyricsChoices';
 import { useWorkersHealth, workerNotice } from '../workers';
 import { Deck } from './Deck';
@@ -33,6 +34,8 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
   const { open } = useParty();
   const [song, setSong] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  usePageTitle(song ? [song.title, song.artist].filter(Boolean).join(' · ') : missing ? 'Song not found' : null);
   const [lyrics, setLyrics] = useState<Lyrics | null>(null);
   const [lyricsError, setLyricsError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
         if (songGroup(next.playback) === 'preparing' || next.playback === 'SUCCEEDED') timer = window.setTimeout(load, POLL_MS);
       } catch (caught) {
         if (cancelled) return;
+        setMissing(isMissing(caught));
         handle(caught, setError);
         // A lost connection may come back; a missing song will not.
         if (!(caught instanceof ApiError)) timer = window.setTimeout(load, POLL_MS);
@@ -147,12 +151,25 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
       <div className="k-page k-song">
         <div className="k-song__body">
           {error ? (
-            <>
-              <p className="k-song__error" role="alert">{error}</p>
-              <p><Button onClick={() => navigate('/')}>Back to the library</Button></p>
-            </>
+            <PageProblem
+              title={missing ? 'This song isn’t here' : 'The song could not be loaded'}
+              text={missing ? 'It may have been deleted, or the link is wrong.' : error}
+              onRetry={missing ? undefined : () => { setError(null); setPolls((count) => count + 1); }}
+            >
+              <Button onClick={() => navigate('/')}>Back to the library</Button>
+            </PageProblem>
           ) : (
-            <p className="k-song__muted">Loading the song…</p>
+            <Loading label="Loading the song…" page className="k-song__loading">
+              <div className="k-song__header">
+                <Skeleton width={196} height={140} radius={8} />
+                <div className="k-song__text">
+                  <Skeleton width={90} height={10} />
+                  <Skeleton width="min(420px, 80%)" height={40} />
+                  <Skeleton width={260} height={14} />
+                </div>
+              </div>
+              <Skeleton height="100%" radius={16} soft style={{ flex: 1, minHeight: 320 }} />
+            </Loading>
           )}
         </div>
       </div>
@@ -184,7 +201,7 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
             </Button>
           )}
         </header>
-        {error && <p className="k-song__error" role="alert">{error}</p>}
+        {error && <ErrorBanner className="k-song__error">{error}</ErrorBanner>}
         {notice && <WorkerBanner notice={notice} />}
         {failure ? (
           <FailedState song={song} lyrics={lyrics} lyricsFailed={lyricsFailed} failure={failure} workers={workers} retrying={retrying} onRetry={() => void retry()} />

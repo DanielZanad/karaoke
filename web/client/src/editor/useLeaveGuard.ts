@@ -1,29 +1,22 @@
 import { useEffect, useRef } from 'react';
+import { useBlocker } from 'react-router';
 
 /**
- * While `active`, links inside the app call `ask` with their address instead of
- * opening, and closing the tab asks in the browser's own words.
+ * While `active`, every way to another page (links, buttons, the browser's Back)
+ * waits for `ask`, which calls `leave` or `stay`. Closing the tab asks in the
+ * browser's own words.
  */
-export function useLeaveGuard(active: boolean, ask: (href: string) => void): void {
+export function useLeaveGuard(active: boolean, ask: (leave: () => void, stay: () => void) => void): void {
   const latest = useRef(ask);
   latest.current = ask;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => active && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (blocker.state === 'blocked') latest.current(() => blocker.proceed(), () => blocker.reset());
+  }, [blocker]);
   useEffect(() => {
     if (!active) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    const intercept = (event: MouseEvent) => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
-      if (!link || link.target === '_blank' || link.origin !== window.location.origin) return;
-      if (link.pathname === window.location.pathname) return;
-      event.preventDefault();
-      event.stopPropagation();
-      latest.current(link.pathname + link.search + link.hash);
-    };
     window.addEventListener('beforeunload', warn);
-    document.addEventListener('click', intercept, true);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      document.removeEventListener('click', intercept, true);
-    };
+    return () => window.removeEventListener('beforeunload', warn);
   }, [active]);
 }

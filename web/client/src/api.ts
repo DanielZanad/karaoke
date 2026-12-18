@@ -223,9 +223,14 @@ export class ApiError extends Error {
   }
 }
 
+/** The address leads to nothing: deleted, or never there. */
+export const isMissing = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 400);
+
 /** The error for a failed response; `body` is null when it wasn't JSON (a proxy's page). */
 function failure(status: number, body: { message?: string | string[]; errorCode?: string } | null): ApiError {
   const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+  // A crash or a proxy's error page: the details are in the server's log.
+  if (status >= 500 && !body?.errorCode) return new ApiError(status, undefined, 'The server had a problem. Try again in a moment.');
   return new ApiError(status, body?.errorCode, message ?? `Request failed (${status})`);
 }
 
@@ -236,7 +241,10 @@ export class ApiClient {
     const headers = new Headers(init.headers);
     if (this.token) headers.set('authorization', `Bearer ${this.token}`);
     if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
-    const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    const response = await fetch(`${API_URL}${path}`, { ...init, headers }).catch(() => {
+      // The browser's own words ("Failed to fetch") help nobody.
+      throw new Error('The server can’t be reached. Check that it is running and that you are connected, then try again.');
+    });
     const body = (await response.json().catch(() => null)) as
       | (T & { message?: string | string[]; errorCode?: string })
       | null;
