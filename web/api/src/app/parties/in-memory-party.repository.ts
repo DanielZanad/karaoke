@@ -230,6 +230,14 @@ export class InMemoryPartyRepository implements PartyRepository {
       .map((item) => this.toRecord(item));
   }
 
+  async countSongsSung(partyId: string) {
+    const counts: Record<string, number> = {};
+    for (const item of this.items.values())
+      if (item.partyId === partyId && item.status === 'PLAYED')
+        for (const id of item.singerIds) counts[id] = (counts[id] ?? 0) + 1;
+    return counts;
+  }
+
   async findQueueItem(id: string) {
     const item = this.items.get(id);
     return item ? this.toRecord(item) : null;

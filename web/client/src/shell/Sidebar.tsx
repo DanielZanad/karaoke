@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Link, useHref, useLinkClickHandler, useLocation, useNavigate } from 'react-router';
 import type { Session } from '../api';
 import { useParty } from '../party/PartyContext';
+import { openStage } from '../stage/openStage';
 import { Avatar, Button, NavItem, StatusBadge } from '../ui';
 import { count, spacedCode, stopwatch } from './format';
 import { navTargets, selectedNav, type NavKey } from './nav';
@@ -174,7 +175,7 @@ export function Sidebar({
                 {spacedCode(live.roomCode)}
               </span>
             </div>
-            <Button tone="primary" icon={MonitorPlay} block onClick={() => navigate(`/party/${live.id}/stage`)}>
+            <Button tone="primary" icon={MonitorPlay} block onClick={() => openStage(navigate, live.id)}>
               Open stage
             </Button>
           </section>

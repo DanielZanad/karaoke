@@ -152,4 +152,23 @@ describe('PlaybackUseCases', () => {
     });
     expect(t.repository.items.get(a.id)?.status).toBe('SKIPPED');
   });
+
+  it('counts the songs each singer sang to the end', async () => {
+    const t = await setup();
+    const songId = () =>
+      t.repository.addSong({ title: 'Duet', playable: true }).id;
+    const both = [t.guest.participant.id, t.hostContext.participant.id];
+    const duet = await t.queue.addSong(t.hostContext, {
+      songId: songId(),
+      singerIds: both,
+    });
+    const solo = await t.add('Solo');
+    await t.add('Skipped');
+    await t.playback.play(t.hostContext);
+    await t.playback.complete(t.hostContext, { queueItemId: duet.id });
+    await t.playback.complete(t.hostContext, { queueItemId: solo.id });
+    await t.playback.skip(t.hostContext);
+    const { songsSung } = await t.parties.getSnapshot(t.hostContext);
+    expect(songsSung).toEqual({ [both[0]]: 2, [both[1]]: 1 });
+  });
 });

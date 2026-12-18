@@ -73,6 +73,8 @@ export interface PartyStore {
     partyId: string,
     statuses: QueueItemStatus[],
   ): Promise<QueueItemRecord[]>;
+  /** Songs played to the end, counted for each of their singers. */
+  countSongsSung(partyId: string): Promise<Record<string, number>>;
   findQueueItem(id: string): Promise<QueueItemRecord | null>;
   createQueueItem(input: {
     partyId: string;

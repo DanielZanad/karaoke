@@ -274,6 +274,17 @@ class PrismaPartyStore implements PartyStore {
       );
   }
 
+  async countSongsSung(partyId: string): Promise<Record<string, number>> {
+    const groups = await this.db.queueItemSinger.groupBy({
+      by: ['participantId'],
+      where: { queueItem: { partyId, status: 'PLAYED' } },
+      _count: { _all: true },
+    });
+    return Object.fromEntries(
+      groups.map((group) => [group.participantId, group._count._all]),
+    );
+  }
+
   async findQueueItem(id: string): Promise<QueueItemRecord | null> {
     const row = await this.db.queueItem.findUnique({
       where: { id },

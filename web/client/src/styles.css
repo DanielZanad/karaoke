@@ -37,7 +37,6 @@ h2 { font-size: 1.15rem; }
 .app { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1.25rem; border-bottom: 1px solid var(--legacy-line); }
 .brand { background: none; border: none; font-weight: 700; font-size: 1.1rem; color: var(--legacy-accent); padding: 0; }
-.who { display: flex; gap: 1rem; color: var(--legacy-muted); }
 .panel { width: min(720px, 100% - 2rem); margin: 2rem auto; display: grid; gap: 2rem; }
 .panel.narrow { width: min(420px, 100% - 2rem); gap: 1rem; }
 .stack { display: grid; gap: 1rem; }
@@ -46,34 +45,7 @@ h2 { font-size: 1.15rem; }
 .muted { color: var(--legacy-muted); }
 .small { font-size: 0.85rem; }
 .error { color: var(--legacy-danger); margin: 0; }
-.warn-text { color: var(--legacy-accent); margin: 0; }
-.player { width: min(900px, 100% - 2rem); margin: 1.5rem auto; display: flex; flex-direction: column; gap: 1rem; flex: 1; }
-.song-head { display: flex; gap: 1rem; align-items: center; }
-.thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
-.state { background: var(--legacy-panel); border: 1px solid var(--legacy-line); border-radius: 12px; padding: 1.25rem; display: grid; gap: 0.75rem; }
-.state.failed { border-color: var(--legacy-danger); }
-progress { width: 100%; accent-color: var(--legacy-accent); }
-.karaoke { display: flex; flex-direction: column; gap: 1rem; flex: 1; }
-.lyrics { background: var(--legacy-panel); border: 1px solid var(--legacy-line); border-radius: 12px; padding: 1rem 1.5rem; height: 55vh; overflow-y: auto; }
-.lyrics ol { list-style: none; margin: 0; padding: 25vh 0; display: grid; gap: 0.9rem; text-align: center; }
-.lyrics li { font-size: 1.5rem; color: #5c6372; cursor: pointer; transition: color 0.2s, transform 0.2s; }
-.lyrics li.past { color: #7d8494; }
-.lyrics li.active { color: var(--legacy-text); font-weight: 700; position: relative; }
-.lyrics li.active::before {
-  content: '▶'; color: var(--legacy-accent); font-size: 0.7em; margin-right: 0.6em;
-  display: inline-block; vertical-align: 0.15em; animation: lyric-pointer 1.2s ease-in-out infinite;
-}
-.lyrics li.active .line-text {
-  text-decoration: underline; text-decoration-color: var(--legacy-accent);
-  text-decoration-thickness: 0.12em; text-underline-offset: 0.28em;
-}
-@keyframes lyric-pointer { 50% { transform: translateX(0.2em); } }
-@media (prefers-reduced-motion: reduce) { .lyrics li.active::before { animation: none; } }
-.plain { white-space: pre-wrap; font: inherit; font-size: 1.2rem; line-height: 1.6; }
-.controls { display: flex; align-items: center; gap: 0.6rem; }
-.controls input[type='range'] { flex: 1; accent-color: var(--legacy-accent); }
-.time { font-variant-numeric: tabular-nums; color: var(--legacy-muted); min-width: 3rem; text-align: center; }
-@media (max-width: 600px) { .row { flex-direction: column; align-items: stretch; } .lyrics li { font-size: 1.2rem; } }
+@media (max-width: 600px) { .row { flex-direction: column; align-items: stretch; } }
 
 /* --- party ------------------------------------------------------------ */
 select {
@@ -89,37 +61,8 @@ button.big { padding: 0.9rem 1.4rem; font-size: 1.1rem; }
 .badge.ok { border-color: #3ecf8e; color: #3ecf8e; }
 .badge.warn { border-color: var(--legacy-danger); color: var(--legacy-danger); }
 .code { letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
-.code.big { font-size: 2rem; font-weight: 700; margin: 0.5rem 0; color: var(--legacy-accent); }
-.break { word-break: break-all; }
 .card { background: var(--legacy-panel); border: 1px solid var(--legacy-line); border-radius: 12px; padding: 1rem 1.2rem; display: grid; gap: 0.6rem; }
 .card h2 { margin: 0; }
-.party {
-  display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.25rem;
-  width: min(1400px, 100% - 2rem); margin: 1.25rem auto; flex: 1;
-}
-.stage { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-.side { display: flex; flex-direction: column; gap: 1rem; }
-.room-head h1 { margin: 0; }
-.now-playing { display: flex; flex-direction: column; gap: 0.75rem; }
-.now-playing h2 { margin: 0; }
-.now-playing .lyrics { height: 45vh; }
-.join { text-align: center; justify-items: center; }
-.join img { border-radius: 8px; background: #fff; }
-.queue ol { list-style: none; padding: 0; margin: 0 0 0.75rem; display: grid; gap: 0.4rem; }
-.queue li {
-  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
-  padding: 0.5rem 0.75rem; background: var(--legacy-panel); border: 1px solid var(--legacy-line); border-radius: 8px;
-}
-.queue li.current { border-color: var(--legacy-accent); }
-.queue .row { margin-top: 0.5rem; }
-.faders { display: grid; gap: 0.4rem; }
-.fader { display: grid; grid-template-columns: 4.5rem 1fr; align-items: center; color: var(--legacy-muted); }
-.fader.compact { display: block; width: 6rem; }
-.fader input { width: 100%; accent-color: var(--legacy-accent); }
-.mics { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
-.mic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.mic-row .name { flex: 1 1 100%; font-weight: 600; }
-.mic-row button { padding: 0.3rem 0.7rem; }
 .meter {
   display: inline-block; width: 6rem; height: 0.5rem; border-radius: 999px;
   background: #0c0e12; border: 1px solid var(--legacy-line); overflow: hidden;
@@ -136,48 +79,4 @@ button.big { padding: 0.9rem 1.4rem; font-size: 1.1rem; }
 .mic-panel .status { font-weight: 600; margin: 0; }
 .mic-panel .status.ok { color: #3ecf8e; }
 .tips { margin: 0; padding-left: 1.1rem; }
-@media (max-width: 960px) { .party { grid-template-columns: 1fr; } }
-
-/* --- song search ---------------------------------------------------------- */
-.song-search { display: grid; gap: 0.6rem; }
-.song-search input[type='search'] { flex: 1; min-width: 0; }
-.results { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
-.results li {
-  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 0.75rem; align-items: center;
-  padding: 0.5rem; background: var(--legacy-panel); border: 1px solid var(--legacy-line); border-radius: 10px;
-}
-.result-thumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #0c0e12; display: block; }
-.result-text { display: grid; gap: 0.2rem; min-width: 0; }
-.result-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.result-text .confirm { color: var(--legacy-accent); }
-.result-actions { display: flex; gap: 0.4rem; align-items: center; justify-content: flex-end; }
-.queue h3 { margin: 1rem 0 0.25rem; }
-@media (max-width: 560px) {
-  .results li { grid-template-columns: 72px minmax(0, 1fr); }
-  .result-thumb { width: 72px; }
-  .result-actions { grid-column: 1 / -1; }
-}
-
-/* --- lyrics choice and timing --------------------------------------------- */
-.row.between { justify-content: space-between; align-items: center; }
-.lyrics-picker h3 { margin: 0; }
-.lyrics-picker-toggle { justify-self: start; }
-.picker-section { margin: 0.5rem 0 0; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--legacy-muted, #9a9a9a); }
-.badge.transcribed { border-color: var(--legacy-accent); color: var(--legacy-accent); }
-.transcription-option { display: grid; gap: 0.5rem; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 0.75rem; }
-.transcription-option > button { justify-self: start; }
-.transcription-progress { display: grid; gap: 0.35rem; }
-.transcription-progress progress { width: 100%; accent-color: var(--legacy-accent); }
-.candidates { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
-.candidates li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center;
-  padding: 0.6rem 0.75rem; background: #0c0e12; border: 1px solid var(--legacy-line); border-radius: 10px;
-}
-.candidates li.selected { border-color: #3ecf8e; }
-.candidate-text { display: grid; gap: 0.25rem; min-width: 0; }
-.candidate-text .badge:first-child { margin-left: 0; }
-.candidate-text .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
-.timing { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.timing button { padding: 0.35rem 0.75rem; }
-@media (max-width: 560px) { .candidates li { grid-template-columns: 1fr; } }
 }

@@ -170,7 +170,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | 6.3 Library and search ✅ | `feature/redesign-library` | The Music Library page: search, filters, results with add → downloading → in library, the preparing card, up next, recently added, the library list with delete, and upload. |
 | 6.4 Song player ✅ | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
 | 6.5 Lyrics editor ✅ | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
-| 6.6 Host party stage | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
+| 6.6 Host party stage ✅ | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
 | 6.7 Guest flow | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
 | 6.8 States and polish | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
 
@@ -190,7 +190,6 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **Adding a song stays on the page** instead of opening the song. The permission confirmation, which the design doesn't show, is a dialog for YouTube and a checkbox for uploads.
   - **Shared data:** the shell loads the library once (`useLibrary`) and passes it to the pages through the router's outlet.
   - **Left out:** view counts, year and the verified mark (the API doesn't return them), the GPU name and ETA (the worker doesn't report them), and "over 15 min" (the server's limit is configurable).
-  - **Old search:** `SongSearch.tsx` stays for the party page until stage 6.6.
 - **6.4** done on 2026-12-18. The code is in `web/client/src/song`.
   - **Player (`/songs/:id`):** the header with status badges, the lyrics (click a line to jump to it), the timing shift, and the "Choose lyrics" panel with the LRCLIB versions and the transcript.
   - **Deck:** VU meters, a waveform to seek in, transport, and the guide vocal and master faders. The vocals track (tens of MB) is downloaded only when the guide fader is raised, and is kept within 80 ms of the instrumental.
@@ -198,14 +197,23 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **Preparing and failed:** the steps with the elapsed time, the likely cause and what to do, and the worker's status.
   - **API change:** "Try again" now works after the last automatic attempt. The limit of 3 applies only to automatic retries.
   - **Left out:** "On the mic", the microphone mix and "Next song" (they belong to a party, stage 6.6), and the GPU name and ETA (the worker doesn't report them).
-  - **Old lyrics picker:** `LyricsPicker.tsx` stays for the party page until stage 6.6.
 - **6.5** done on 2026-12-18. The code is in `web/client/src/editor`; the API did not change.
   - **Timelines:** the whole song, and a 30 s window that follows the playhead (or the selected line while paused). Dragging moves a line by the distance dragged.
   - **Lines:** each row has its time, text and actions, and says which earlier line it is out of order with. Tab stays within the selected line; the arrow keys change lines.
   - **Versions:** save as the next number with a note, open an old version, or restore it.
   - **Unsaved changes:** the header counts them. Leaving through a button or any link in the app now asks in a dialog (the sidebar used to discard them silently). The browser's Back button doesn't ask yet: that needs react-router's data router.
   - **Kept, though not in the design:** the choice of what to listen to (full song, instrumental, vocals). Skips stay at 3 s, where the design shows 5 s.
-- Next: 6.6 Host party stage.
+- **6.6** done on 2026-12-18. The code is in `web/client/src/stage`.
+  - **Party page (`/party/:id`):** the session header with the join card (a click enlarges the QR code), the stage with the singer, lyrics and transport, the microphone cards, and the queue. The song card opens the lyrics timing and versions. The Playback Bar is hidden here, because the stage has the same controls.
+  - **Microphones:** live, muted (by the guest or the host), connecting and offline, with the level and the round-trip time from `getStats()`. A lost phone keeps its card for 10 minutes; guests without a microphone on are listed in one line.
+  - **Mixer:** music, guide vocal, voices, master, and the PC's own microphone.
+  - **Queue:** reorder by dragging or with the arrows, and play a song now. Removing waits 6 s for Undo; it is sent at once if the host skips, adds a song or leaves the party. Songs are added for up to four singers, from the library or YouTube.
+  - **TV stage (`/party/:id/stage`):** full screen, sized from the 1920 × 1080 design. Space plays and pauses, Esc goes back.
+  - **API change:** the party snapshot has `songsSung` (songs sung to the end, per singer), for "3rd song tonight".
+  - **Fixed on the way:** choosing other lyrics right after a timing nudge saved the shift on the wrong version, also on the song page.
+  - **Not in the design, added:** "Start party audio" and "Use this tab as the mixer", the empty stage, and the rules dialog.
+  - **Removed:** the old party page, search and lyrics picker. `styles.css` now only serves the guest page.
+- Next: 6.7 Guest flow.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.

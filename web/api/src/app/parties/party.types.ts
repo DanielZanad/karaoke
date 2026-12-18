@@ -94,5 +94,7 @@ export interface PartySnapshot {
   self: ParticipantRecord;
   participants: ParticipantRecord[];
   queue: QueueItemRecord[];
+  /** Songs sung to the end, by the participant who sang them. */
+  songsSung: Record<string, number>;
   serverTime: Date;
 }

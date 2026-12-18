@@ -94,6 +94,8 @@ export interface Participant {
   displayName: string;
   role: 'HOST' | 'GUEST';
   status: 'ACTIVE' | 'DISCONNECTED' | 'LEFT';
+  joinedAt: string;
+  lastSeenAt: string;
 }
 
 export interface QueueItem {
@@ -123,10 +125,12 @@ export interface Playback {
 }
 
 export interface PartySnapshot {
-  party: PartyInfo;
+  party: PartyInfo & { settings: PartySettings; createdAt: string };
   self: Participant;
   participants: Participant[];
   queue: QueueItem[];
+  /** Songs sung to the end, by participant. */
+  songsSung: Record<string, number>;
   playback: Playback;
 }
 
@@ -428,10 +432,34 @@ export class ApiClient {
     return this.request<unknown>(`/parties/${encodeURIComponent(partyId)}/leave`, { method: 'POST' });
   }
 
-  addToQueue(partyId: string, songId: string) {
+  updateParty(partyId: string, changes: Partial<PartySettings>) {
+    return this.request<{ party: PartyInfo }>(`/parties/${encodeURIComponent(partyId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    });
+  }
+
+  /** Adds a song to the queue; whoever adds it sings it unless `singerIds` says otherwise. */
+  addToQueue(partyId: string, songId: string, singerIds?: string[]) {
     return this.request<{ item: QueueItem }>(`/parties/${encodeURIComponent(partyId)}/queue`, {
       method: 'POST',
-      body: JSON.stringify({ songId }),
+      body: JSON.stringify({ songId, singerIds }),
+    });
+  }
+
+  /** Finishes even when the page is closing (`keepalive`). */
+  removeFromQueue(partyId: string, itemId: string) {
+    return this.request<{ queue: QueueItem[] }>(
+      `/parties/${encodeURIComponent(partyId)}/queue/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE', keepalive: true },
+    );
+  }
+
+  /** `itemIds` must name every waiting song, or the server answers that the queue changed. */
+  reorderQueue(partyId: string, itemIds: string[]) {
+    return this.request<{ queue: QueueItem[] }>(`/parties/${encodeURIComponent(partyId)}/queue/order`, {
+      method: 'PUT',
+      body: JSON.stringify({ itemIds }),
     });
   }
 

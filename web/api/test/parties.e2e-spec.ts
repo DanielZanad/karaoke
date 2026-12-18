@@ -222,6 +222,18 @@ describe('Parties (e2e)', () => {
     );
     expect(restored.queue).toHaveLength(1);
 
+    // Songs sung to the end count for their singer; skipped ones don't.
+    await http
+      .post(`/parties/${party.id}/playback/complete`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ queueItemId: restored.playback.queueItemId })
+      .expect(200);
+    const after = await http
+      .get(`/parties/${party.id}`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .expect(200);
+    expect(after.body.songsSung).toEqual({ [after.body.self.id]: 1 });
+
     // Closing ends every live connection and blocks further joins.
     const closedEvent = next(resumed, 'party:closed');
     await http

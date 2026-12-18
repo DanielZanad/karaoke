@@ -1,5 +1,5 @@
 /** Plain logic of the YouTube search: filters, the state of each result, and a cache of searches. */
-import { ApiError, type Song, type SongSearchCandidate } from '../api';
+import { ApiError, type ApiClient, type Song, type SongSearchCandidate } from '../api';
 import type { BadgeStatus } from '../ui/logic';
 import { LIBRARY_LIMIT, songBadge, songGroup } from './library';
 
@@ -132,4 +132,12 @@ export class SearchCache {
       before,
     );
   }
+}
+
+/** One cache per signed-in session, shared by the search page and the party's queue. */
+const caches = new WeakMap<ApiClient, SearchCache>();
+export function searchCache(api: ApiClient): SearchCache {
+  let cache = caches.get(api);
+  if (!cache) caches.set(api, (cache = new SearchCache((query, pageToken) => api.searchSongs(query, pageToken))));
+  return cache;
 }

@@ -22,13 +22,19 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
   opened or restored. The shortcuts are listed on the page. The code is in `src/editor`.
 - **Parties** (`/parties`): the host's parties (open and closed), starting one with its rules, copying
   the join link, and closing a party.
-- **Host party** (`/party/<id>`), on the PC connected to the speakers: room code and QR code, the
-  queue (with the same search bar: a picked song joins the queue right away), the stage (instrumental
-  plus lyrics, kept in sync with the party's playback state) and the **live mixer**. The mixer
-  combines music, guest microphones and an optional host mic, with music, voice and master faders,
-  plus per-guest volume, mute and level meters. `/party/<id>/stage` shows it without the shell.
+- **Host party** (`/party/<id>`), on the PC connected to the speakers. The code is in `src/stage`:
+  - the header: the join card (click it for a large QR code), closing the party, and its rules;
+  - the stage: the singer, the lyrics (with their timing and versions behind the song card) and the
+    playback controls;
+  - a card per guest microphone (state, level, latency, volume, mute), and the **Mixer**: music, guide
+    vocal, voices, master, and this PC's own microphone;
+  - the queue: drag or use the arrows to reorder, remove with a few seconds to undo, play a song now,
+    and add one for anybody from the library or YouTube.
+
   The connection, mixer and music live in `party/PartyContext.tsx`, so they keep running while the
   host visits other pages.
+- **TV stage** (`/party/<id>/stage`): the singer, large lyrics, the join code and who is next, in full
+  screen. Space plays and pauses, F toggles full screen, Esc goes back.
 - **Guest** (`/join/<code>`), on phones: join by name, see what is playing, and use the phone as
   a wireless microphone (enable, mute, choose a device, check level and connection). `/join` asks
   for the code.
@@ -37,7 +43,7 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing, player, library and search, song page, lyrics editor, shell wording, socket URLs, design-system helpers
+npm test               # lyric timing, player, library and search, song page, lyrics editor, party stage and queue, shell wording, socket URLs, design-system helpers
 npm run build
 ```
 
@@ -92,8 +98,8 @@ None of this can be automated; run it with the PC and at least two phones on the
 2. Each phone scans the QR code, accepts the certificate, joins and taps **Enable microphone**.
    The host shows each guest as **live** with a moving level meter.
 3. Sing on two phones at once: both voices are heard over the music, and the per-guest volume,
-   mute and the voice fader each work.
-4. Echo: hold a phone near the speakers and listen for feedback. Lower the voice fader or move the
+   mute and the Voices fader (under **Mixer**) each work.
+4. Echo: hold a phone near the speakers and listen for feedback. Lower the Voices fader or move the
    phone away. Wired or Bluetooth speakers placed away from the singers help most.
 5. Latency: clap into the phone and compare with the speakers. Usually under ~150 ms on a good
    LAN.

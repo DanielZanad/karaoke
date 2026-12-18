@@ -1,11 +1,10 @@
-import { ArrowLeft, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiClient, type Session } from './api';
 import { SignInPage } from './auth/SignInPage';
 import { EditorPage } from './editor/EditorPage';
 import { GuestPartyPage } from './party/GuestParty';
-import { HostPartyPage } from './party/HostParty';
 import { PartyProvider } from './party/PartyContext';
 import { PartiesPage } from './parties/PartiesPage';
 import { LibraryPage } from './library/LibraryPage';
@@ -13,6 +12,8 @@ import { SearchPage } from './library/SearchPage';
 import { AppShell } from './shell/AppShell';
 import { legacyRedirect } from './shell/nav';
 import { SongPage } from './song/SongPage';
+import { HostStagePage } from './stage/HostStagePage';
+import { TvStage } from './stage/TvStage';
 import { Button, CodeField } from './ui';
 import { PARTY_CODE_LENGTH } from './ui/logic';
 import './App.css';
@@ -96,7 +97,7 @@ function SignedIn({ api, session, onSignOut }: { api: ApiClient; session: Sessio
   return (
     <PartyProvider userApi={api} onUnauthorized={onSignOut}>
       <Routes>
-        <Route path="/party/:partyId/stage" element={<StageRoute api={api} />} />
+        <Route path="/party/:partyId/stage" element={<StageRoute />} />
         <Route element={<AppShell api={api} session={session} onSignOut={onSignOut} />}>
           <Route index element={<LibraryPage api={api} />} />
           <Route path="search" element={<SearchPage api={api} />} />
@@ -123,23 +124,13 @@ function LyricsRoute({ api }: { api: ApiClient }) {
 
 function PartyRoute({ api }: { api: ApiClient }) {
   const { partyId = '' } = useParams();
-  return <HostPartyPage key={partyId} userApi={api} partyId={partyId} />;
+  return <HostStagePage key={partyId} api={api} partyId={partyId} />;
 }
 
-/** The party without the shell, for the screen everyone watches (redesigned in 6.6). */
-function StageRoute({ api }: { api: ApiClient }) {
+/** The party without the shell, for the screen everyone watches. */
+function StageRoute() {
   const { partyId = '' } = useParams();
-  const navigate = useNavigate();
-  return (
-    <div className="app k-stage-route">
-      <div className="k-stage-route__bar">
-        <Button tone="ghost" icon={ArrowLeft} onClick={() => navigate(`/party/${partyId}`)}>
-          Leave the stage view
-        </Button>
-      </div>
-      <HostPartyPage key={partyId} userApi={api} partyId={partyId} />
-    </div>
-  );
+  return <TvStage key={partyId} partyId={partyId} />;
 }
 
 /** Guests on their phones, with the old look until stage 6.7. */
