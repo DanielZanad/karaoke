@@ -10,7 +10,7 @@ The core flow comes first: **search a YouTube song → download → remove the v
 
 The MVP (roadmap phases 0–5) was built on the `mvp` branch. From now on:
 
-- **One feature per branch**, created from an up-to-date `main`, named `feature/<short-name>` (for example `feature/redesign`). Fixes use `fix/<short-name>`.
+- **One feature per branch**, created from an up-to-date `main`, named `feature/<short-name>` (for example `feature/redesign-shell`). Fixes use `fix/<short-name>`.
 - **Merge into `main` through a pull request** once the feature works and its checks pass. Keep each branch focused on one feature.
 - **Commit messages** follow the existing style: `add: …`, `update: …`, `fix: …`, with a short body listing what changed.
 - **Before starting the first feature branch**, merge `mvp` into `main`.
@@ -57,47 +57,134 @@ The MVP (roadmap phases 0–5) was built on the `mvp` branch. From now on:
 
 ## Roadmap
 
-### Next: Redesign (`feature/redesign`)
+### Phase 6 — Redesign (next)
 
-Rebuild the client UI from the Pencil design in [`docs/design.pen`](docs/design.pen). The design file is the source of truth for the look; it replaces the visual notes further down where they differ.
+Rebuild the client from the Pencil design in [`docs/design.pen`](docs/design.pen) without losing anything that works today. The design is the source of truth for the look. The behavior stays as it is unless this plan says otherwise.
 
-- **Pages to implement:** Design System, Music Library, Song Player, Party Host Stage and Guest Microphone. The lyrics editor and the lyrics picker should follow the same system, using the design's Lyrics Version component.
-- **Design tokens:** use the design's variables: colors such as `$bg`, `$green`, `$green-a14` and `$text-2`, and the fonts `$font-ui` (Hanken Grotesk) and `$font-mono` (Space Mono).
-- **Reusable components:** Button (tone × state), Icon Button, Play Button, Status Badge, Sidebar, Playback Bar, Queue Item, Lyrics Version, Mic Card and VU Meter.
-- **Editing the design:** use the `pen` CLI headlessly (`pen interactive --in docs/design.pen`) to read or export it.
-- **Behavior:** keep everything that already works: the core flow, the party sync, the microphones, the lyrics editor and its versions.
+**Design direction** (from the design's Foundations page):
+- **Look:** dark warm-black surfaces, with one green accent kept for what is live, selected or actionable.
+- **Controls:** translucent, brightening on interaction; glow only on interaction.
+- **Type:** a monospace voice for times, levels and machine status.
 
-Earlier frontend plans that the redesign can draw on:
-- **Desktop:**
-  - A left sidebar for party, library, search and settings.
-  - A main workspace for the party, the queue and search.
-  - A right panel for participants and now playing.
-  - A persistent bottom player with host controls.
-- **Mobile:**
-  - A compact top bar with the party and room state.
-  - Bottom navigation for Party, Queue, Search and Library.
-  - Touch-sized queue cards.
-  - A full-screen lyrics view.
-  - Guests limited to joining, adding songs, removing their own requests and viewing the party.
-- **States:** skeletons, processing indicators, empty states and visible connection status throughout.
-- **Libraries considered:**
-  - Tailwind CSS with shadcn/ui.
-  - TanStack Query for server state.
-  - Zustand for local UI state.
-  - React Hook Form with Zod.
-  - `@dnd-kit/sortable` for host queue ordering.
-  - `lucide-react` icons.
-  - Testing Library.
+**Design tokens:**
 
-  None is adopted yet. Add a library only when it clearly pays for itself in the redesign.
-- **Order:**
-  1. App shell and navigation.
-  2. Library and search.
-  3. Song player and lyrics.
-  4. Host party stage, queue and mixer.
-  5. Guest join and microphone.
-  6. Processing, error and empty states.
-  7. Responsive behavior and accessibility.
+| Group | Tokens |
+|---|---|
+| Surfaces | `$bg` #101210, `$bg-2` #181C19, `$surface` #202720, `$surface-2` #29312A, `$border` #303A32, `$border-strong` #45524A |
+| Accent | `$green` #1ED760, `$green-2` #16A34A, `$green-muted` #86C99A, `$green-a14`, `$green-a40`, `$muted-a10` |
+| Text and signal | `$text` #F5F7F5, `$text-2` #A1AAA3, `$text-3` #6B756D, `$white-a08`, `$amber` #F2B544, `$red` #FF6B5E |
+| Type | Hanken Grotesk (UI): display 48/700, title 28/700, heading 18/600, body 15/400, caption 13/500. Space Mono: micro 10, readout 28. |
+| Shape | radius 6/8/12/16; spacing on a 4 px base (4–48); elevation flat, raised, glow |
+
+#### Page inventory
+
+The app has **6 screens on 5 routes**. The design has **4 screens**, plus the app shell and a component library.
+
+| # | Screen (route) | Used by | In the design? | Not covered by the design yet |
+|---|---|---|---|---|
+| 1 | Sign in / create the first account (`/`, signed out) | host | No | Whole screen |
+| 2 | Home: song search, upload, song library, parties (`/`) | host | **Music Library**: search results with add states, a "preparing" card with steps, up next, recently sung | Upload form, the full library list with delete, creating a party, empty library |
+| 3 | Song player (`/?song=<id>`) | host | **Song Player**: header with status badges, lyrics panel, "Choose lyrics" panel, timing shift controls, deck (VU meters, waveform, transport, faders) | Processing and failed states, the Whisper transcription option, delete song, the link to the editor |
+| 4 | Lyrics editor (`/?song=<id>&edit=lyrics`) | host | No; only its parts exist (Lyrics Line, Lyrics Version) | Whole screen |
+| 5 | Host party stage (`/party/<id>`) | host, on the PC | **Party Host Stage**: session header with join card and QR code, stage with the current singer and lyrics, microphone cards, queue with reorder, remove and undo | Close party, host microphone and master faders, full-screen stage for the TV ("Open stage", expand) |
+| 6 | Guest join and microphone (`/join/<code>`) | guests, on phones | **Guest Microphone**, 4 states: join with a code, allow the microphone, live, muted with a weak connection | Errors (party closed, join failed, microphone blocked); guests adding songs (the API allows it; no screen offers it today) |
+
+**Shared pieces** that every desktop screen uses (designed in Shell Components):
+- **Sidebar:** Library, Search, Now Playing, Parties and Queue, plus "Your parties", the live session card and the user.
+- **Playback Bar:** persistent across pages.
+- **Modal dialog:** replaces `window.confirm`.
+- **Mobile status bar:** design reference only.
+
+The sidebar adds entries that aren't screens today:
+- Search, Now Playing and Queue can open existing screens or panels.
+- **Parties** needs a party list screen, which today is a section of the home page.
+
+Stage 6.0 designed every gap in the last column; see *Design coverage* below.
+
+#### Design decisions (confirmed in stage 6.0)
+
+The design shows things the app doesn't do yet. Each is either built in this phase (**in**), left out of the UI for now (**out**), or replaced with what exists (**swap**). The owner confirmed these in stage 6.0, and the design was changed to match.
+
+| Design feature | Recommendation |
+|---|---|
+| Partial-line highlight inside the current lyric line | **Out.** Keep the ▶ arrow and underline on the whole line. Line timings are approximate, so a sweep inside the line misleads; this was decided earlier. |
+| "Recently sung" (play history) | **Swap** for "Recently added" from the song library. History belongs to a later phase. |
+| Search filter chips (official, lyric, karaoke versions, under 10 min) | **In**, as client-side filters on the results: title keywords and duration. |
+| "Preparing" card with download, vocals and lyrics steps | **In**, from acquisition, processing and lyrics status. ETA and GPU model only if the worker reports them. |
+| Persistent Playback Bar on every page | **In**, but only for the open party's current song. Single-song preview stays on the player page. |
+| Guide vocal slider (vocals mixed back in) | **In**: the vocals track is already stored; mix it in the host's Web Audio graph. |
+| VU meters, spectrum and waveform | **In** for the meters and spectrum (Web Audio analysers). The waveform is optional (computed from the audio in the browser). |
+| Microphone latency ("38 ms") | **In**, from WebRTC `getStats()` round-trip time. |
+| Phone model and network on mic cards ("iPhone 15 · Wi-Fi") | **Out.** Browsers don't expose this reliably; show the name and connection state instead. |
+| Audio output picker ("Living room TV") | **Out** for now. `setSinkId` works in Chromium only. |
+| Queue drag-and-drop | **In**, keeping the up/down buttons for keyboard users. |
+| Remove from queue with "Undo" | **In**: delay the delete for a few seconds on the client. |
+| "Pause party" | **Swap.** Pause and resume stay in the stage's transport; the header button becomes "Close party", which asks first in a dialog. The "…" menu holds the party's rules (duplicates, songs per guest). |
+| Scheduled parties ("Sat 20:00") | **Out.** Parties have no schedule; show open or closed. |
+| Guest code boxes and "Scan QR code instead" | **In**, with a new `/join` route without a code. |
+| Album artwork | **In**: YouTube thumbnails, and a generated gradient for uploads (like the design's placeholders). |
+
+#### Technical choices (decided in stage 6.0)
+- **Styling:** plain CSS, with the design tokens as CSS custom properties (`--bg`, `--green`, `--radius-md`, …) in one `tokens.css`, and one stylesheet per component. No build changes; the client stays without Tailwind.
+- **Fonts:** self-hosted through `@fontsource-variable/hanken-grotesk` and `@fontsource/space-mono`, bundled by Vite. Parties often run on a LAN without internet, so no font CDN.
+- **Icons:** `lucide-react`; the design uses Lucide icon names throughout.
+- **Routing:** `react-router` v7 in declarative mode (`BrowserRouter`), since the shell adds about ten routes with parameters: `/`, `/search`, `/songs/:id`, `/songs/:id/lyrics`, `/parties`, `/party/:id`, `/party/:id/stage`, `/join`, `/join/:code`. The old `?song=<id>` and `?song=<id>&edit=lyrics` links redirect to the new ones.
+- **State:** fetching stays in plain hooks. One React context holds the open party (Playback Bar, sidebar counts, live session card). No Zustand or TanStack Query unless a later stage shows a clear need.
+
+#### Design coverage (stage 6.0)
+
+Pages in `docs/design.pen`, and the screens on each:
+
+| Page | Screens |
+|---|---|
+| Design System | Foundations, Controls, Music Components, Shell Components |
+| Sign In | Sign In (wrong password), Create Host Account (first start) |
+| Music Library | Music Library (search), Song Library (list with status filters, delete on hover, upload with progress, worker-offline banner) |
+| Song Player | Song Player (with "Edit timing" and the transcript option in "Choose lyrics"), Preparing (steps), Failed (try again, delete, worker status) |
+| Lyrics Editor | Lyrics Editor (transport and speed, whole-song and zoomed timelines with out-of-order lines in red, lines, preview, save as a new version, versions, keys) |
+| Parties | Party list (open and closed) with the create-party form and its rules |
+| Party Host Stage | Party Host Stage (with the Mixer button), Full screen for the TV (1920 × 1080), Close party dialog, Mixer popover (music, guide vocal, voices, master, the PC's microphone), 1280 px with the sidebar collapsed to a rail |
+| Guest Microphone | 8 phones: join, allow the mic, live, muted with a weak connection, wrong code, party ended, microphone blocked, add a song |
+
+Existing screens were changed to match the decisions:
+- the current lyric line is whole, with ▶ and an underline;
+- "Recently added" replaces "Recently sung";
+- sidebar parties show LIVE or CLOSED, not dates;
+- mic cards show when the guest joined, not the phone model;
+- the audio output picker is gone.
+
+**Backend needs found while designing.** Each is small and gets its own tests:
+- `GET /parties`: the host's parties, open and closed (stage 6.2). Today the client remembers parties in `localStorage`.
+- A guest-readable list of the library's ready songs for one party, so guests can add a song (stage 6.7). Guests can already add a song by ID.
+- Nothing for preparing and failure: acquisition, processing, retry and `/health/workers` already return what those screens show. The worker reports no progress percentage, so the vocals step shows the elapsed time.
+
+#### Stages
+
+Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` with the app fully working. Screens not redesigned yet keep the old look until their stage. A stage that needs a screen the design doesn't have starts by designing it in Pencil.
+
+| Stage | Branch | Work |
+|---|---|---|
+| 6.0 Plan and design gaps ✅ | `feature/redesign-plan` | Confirm the decisions above, then add the missing screens to `docs/design.pen`: sign-in, lyrics editor, party list and create party, song processing and failure, upload, full-screen stage, guest errors, and the host layout on narrow screens. |
+| 6.1 Foundations | `feature/redesign-foundations` | Tokens as CSS variables, self-hosted fonts and icons. The base components: Button (tones and states), Icon Button, Play Button, Input, Search Field, Toggle, Code Cell, Nav Item, Status Badge, Level Meter, Avatar, Artwork, Slider and Dialog. A development-only page shows them all next to the Pencil export. |
+| 6.2 Shell and sign-in | `feature/redesign-shell` | Sidebar (navigation, your parties, live session card, user menu) and its collapsed rail, the routing for the new pages, the Playback Bar, the sign-in / first-account screen, and the Parties page with `GET /parties`. |
+| 6.3 Library and search | `feature/redesign-library` | The Music Library page: search, filters, results with add → downloading → in library, the preparing card, up next, recently added, the library list with delete, and upload. |
+| 6.4 Song player | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
+| 6.5 Lyrics editor | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
+| 6.6 Host party stage | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
+| 6.7 Guest flow | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
+| 6.8 States and polish | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
+
+**Progress:** 6.0 done on 2026-12-17. The decisions are confirmed, the technical choices are made, and the missing screens are in `docs/design.pen` (see *Design coverage*). Next: 6.1 Foundations.
+
+#### Objectives
+- **Every screen in the table above** uses the design's tokens and components. None keeps the old look.
+- **No regressions:** search → download → vocals removed → play with lyrics → party → phone microphones works at the end of every stage (`scripts/smoke-karaoke.sh`, plus the party and microphone flow in a browser).
+- **Matches the design:** the screenshots match the Pencil exports at 1440 × 1024 (desktop) and 390 × 844 (guest phone). Each stage compares them with a Playwright script.
+- **Logic stays tested:** client logic stays in plain modules with Vitest tests; components mostly render.
+- **Backend changes stay small** and limited to what a decision above needs, such as microphone latency or the guest join route. Each one has its own tests.
+- **Works for everyone:** the host screens work at 1280 px and wider; guest screens work from 360 px. Everything works by keyboard, text meets WCAG AA contrast, and `prefers-reduced-motion` is respected.
+
+**Milestone:** every screen of the app follows `docs/design.pen`, the core flow works unchanged, and a host and guests can run a full party on the new design.
 
 ### Open items from earlier phases
 - [ ] Test STUN/TURN on a restricted network (Phase 3).
