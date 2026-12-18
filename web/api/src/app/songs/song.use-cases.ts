@@ -9,6 +9,7 @@ import {
   InvalidSearchQueryError,
   LyricsNotFoundError,
   ProcessingJobConflictError,
+  SongInUseError,
   SongNotFoundError,
 } from './song.errors.js';
 import type {
@@ -99,6 +100,8 @@ export interface UploadResult {
   duplicate: boolean;
 }
 
+const MAX_LIBRARY = 500;
+
 /** Song library: discovery, uploads, playable assets and lyrics. */
 export class SongUseCases {
   constructor(
@@ -183,10 +186,42 @@ export class SongUseCases {
     return { song: await this.getSong(song.id), duplicate: false };
   }
 
+  /** The song library for hosts, newest first (at most `MAX_LIBRARY`). */
+  listSongs(): Promise<SongRecord[]> {
+    return this.songs.listSongs(MAX_LIBRARY);
+  }
+
   async getSong(id: string): Promise<SongRecord> {
     const song = await this.songs.findSong(id);
     if (!song) throw new SongNotFoundError(`Song ${id} was not found`);
     return song;
+  }
+
+  /**
+   * Removes a song from the library with its audio files. Refused while it is
+   * queued or playing in an open party. Files a still-running worker writes
+   * afterwards are removed by the storage sweep.
+   */
+  async deleteSong(id: string): Promise<void> {
+    const result = await this.songs.deleteSong(id);
+    if (result.status === 'not-found')
+      throw new SongNotFoundError(`Song ${id} was not found`);
+    if (result.status === 'in-use')
+      throw new SongInUseError(
+        'The song is queued or playing in an open party; remove it from the queue first',
+      );
+    const prefix = `processed/${id}/`;
+    const keys = new Set([
+      ...result.storageKeys,
+      ...(await this.storage.list(prefix)).map((file) => file.key),
+    ]);
+    // Best effort: whatever cannot be removed now is left to the sweep.
+    await Promise.all(
+      [...keys].map((key) => this.storage.delete(key).catch(() => undefined)),
+    );
+    await this.storage
+      .removeEmptyFolders(prefix, this.clock.now())
+      .catch(() => undefined);
   }
 
   /** Opens a READY asset of the song for streaming. */

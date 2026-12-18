@@ -17,6 +17,12 @@ export class SongNotFoundError extends NotFoundError {
   }
 }
 
+export class SongInUseError extends ConflictError {
+  constructor(message: string) {
+    super(message, 'SONG_IN_USE');
+  }
+}
+
 export class InvalidAudioUploadError extends ValidationError {
   constructor(message: string) {
     super(message, 'INVALID_AUDIO_UPLOAD');

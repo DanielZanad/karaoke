@@ -31,6 +31,7 @@ import {
   ASSET_URL_SIGNER,
   PROCESSING_USE_CASES,
   SONG_USE_CASES,
+  STORAGE_JANITOR,
 } from './app/songs/songs.module-tokens.js';
 import { AssetUrlSigner } from './infra/auth/asset-url.signer.js';
 import { PrismaSongRepository } from './infra/database/prisma/prisma-song.repository.js';
@@ -44,6 +45,8 @@ import { YouTubeSearchProvider } from './infra/providers/youtube/youtube-search.
 import { RedisStreamAudioQueue } from './infra/queues/redis-stream-audio-queue.js';
 import { RedisStreamYouTubeAcquisitionQueue } from './infra/queues/redis-stream-youtube-acquisition.queue.js';
 import { JobReconcilerService } from './infra/scheduling/job-reconciler.service.js';
+import { StorageSweeperService } from './infra/scheduling/storage-sweeper.service.js';
+import { StorageJanitor } from './app/songs/storage-janitor.js';
 import { LocalFileStorage } from './infra/storage/local-file-storage.js';
 import { PartiesModule } from './parties.module.js';
 
@@ -214,9 +217,26 @@ function allowAnyChannel(config: ConfigService): boolean {
           number(config, 'MAX_UPLOAD_BYTES', 104_857_600),
         ),
     },
+    {
+      provide: STORAGE_JANITOR,
+      inject: [SONG_REPOSITORY, FILE_STORAGE, CLOCK, ConfigService],
+      useFactory: (
+        songs: SongRepository,
+        storage: FileStorage,
+        clock: Clock,
+        config: ConfigService,
+      ) =>
+        new StorageJanitor(
+          songs,
+          storage,
+          clock,
+          number(config, 'STORAGE_SWEEP_GRACE_MS', 3_600_000),
+        ),
+    },
     MemberAuthGuard,
     WorkerAuthGuard,
     JobReconcilerService,
+    StorageSweeperService,
   ],
 })
 export class SongsModule {}

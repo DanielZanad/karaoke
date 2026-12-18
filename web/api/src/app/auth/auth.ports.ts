@@ -22,6 +22,21 @@ export interface UserRepository {
     displayName: string;
     passwordHash: string;
   }): Promise<UserRecord | null>;
+  hasAnyUser(): Promise<boolean>;
+  /**
+   * Creates the first account atomically: returns null when any account
+   * already exists (two concurrent first sign-ups cannot both win).
+   */
+  createFirst(input: {
+    email: string;
+    displayName: string;
+    passwordHash: string;
+  }): Promise<UserRecord | null>;
+}
+
+export interface AuthOptions {
+  /** When false, only the very first account can be registered. */
+  allowRegistration: boolean;
 }
 
 export interface PasswordHasher {

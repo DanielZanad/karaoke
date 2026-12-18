@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import {
   ACCESS_TOKEN_SIGNER,
   AUTH_USE_CASES,
@@ -36,6 +37,21 @@ function tokenKeyHex(config: ConfigService): string {
 }
 
 @Module({
+  imports: [
+    // Sign-in and sign-up attempts per client IP per minute (brute force).
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        throttlers: [
+          {
+            ttl: 60_000,
+            limit: Number(config.get('AUTH_RATE_LIMIT_PER_MINUTE') || 10),
+          },
+        ],
+        errorMessage: 'Too many attempts; wait a minute and try again',
+      }),
+    }),
+  ],
   controllers: [AuthController],
   providers: [
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
@@ -56,12 +72,21 @@ function tokenKeyHex(config: ConfigService): string {
     },
     {
       provide: AUTH_USE_CASES,
-      inject: [USER_REPOSITORY, PASSWORD_HASHER, ACCESS_TOKEN_SIGNER],
+      inject: [
+        USER_REPOSITORY,
+        PASSWORD_HASHER,
+        ACCESS_TOKEN_SIGNER,
+        ConfigService,
+      ],
       useFactory: (
         users: UserRepository,
         hasher: PasswordHasher,
         tokens: AccessTokenSigner,
-      ) => new AuthUseCases(users, hasher, tokens),
+        config: ConfigService,
+      ) =>
+        new AuthUseCases(users, hasher, tokens, {
+          allowRegistration: config.get('ALLOW_REGISTRATION') === 'true',
+        }),
     },
     UserAuthGuard,
   ],

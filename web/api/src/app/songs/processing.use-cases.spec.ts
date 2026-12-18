@@ -45,6 +45,29 @@ describe('ProcessingUseCases', () => {
     expect(env.repository.jobs.get(jobId)?.enqueuedAt).not.toBeNull();
   });
 
+  it('sends a waiting job again only when the queue lost it', async () => {
+    const env = await uploaded();
+    env.advance(61_000);
+    // Still on the queue (a worker is just busy or stopped): left alone.
+    expect(await env.processing.reconcile()).toEqual({
+      dispatched: 0,
+      stalled: 0,
+    });
+    // Redis was emptied, but cannot be asked right now: still left alone.
+    env.audioQueue.lose();
+    env.audioQueue.fail = true;
+    expect(await env.processing.reconcile()).toMatchObject({ dispatched: 0 });
+    // Reachable again: the lost job is sent once more.
+    env.audioQueue.fail = false;
+    expect(await env.processing.reconcile()).toMatchObject({ dispatched: 1 });
+    expect(env.audioJobs.map((job) => job.jobId)).toEqual([
+      env.jobId,
+      env.jobId,
+    ]);
+    // The new send refreshed the job, so the grace period starts again.
+    expect(await env.processing.reconcile()).toMatchObject({ dispatched: 0 });
+  });
+
   it('tracks progress monotonically and completes with validated outputs', async () => {
     const env = await uploaded();
     await env.processing.handleWorkerStatus(env.jobId, {

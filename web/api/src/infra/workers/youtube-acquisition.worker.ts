@@ -460,6 +460,10 @@ async function handleEntry(
   }
 }
 
+export function isMissingGroup(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('NOGROUP');
+}
+
 async function ensureGroup(redis: Redis): Promise<void> {
   try {
     await redis.xgroup('CREATE', STREAM, GROUP, '0-0', 'MKSTREAM');
@@ -599,6 +603,18 @@ async function main(): Promise<void> {
         backoffMs = Math.min(60_000, Math.max(2_000, backoffMs * 2));
       }
     } catch (error) {
+      // Redis lost its data (emptied or replaced) while we ran: recreate the
+      // group; the API re-sends the lost jobs.
+      if (isMissingGroup(error)) {
+        console.warn('Acquisition consumer group is missing; recreating it');
+        try {
+          await ensureGroup(redis);
+          backoffMs = 0;
+          continue;
+        } catch (recreateError) {
+          error = recreateError;
+        }
+      }
       console.error('YouTube acquisition worker loop failed:', error);
       backoffMs = Math.min(60_000, Math.max(2_000, backoffMs * 2));
     }

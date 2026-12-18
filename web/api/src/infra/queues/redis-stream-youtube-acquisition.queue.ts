@@ -4,6 +4,8 @@ import { Redis } from 'ioredis';
 import type { YouTubeAcquisitionQueue } from '../../app/songs/song.ports.js';
 import type { YouTubeAcquisitionJobV1 } from '../../app/songs/song.types.js';
 
+import { QUEUED_MARKER_TTL_SECONDS, queuedMarkerKey } from './queued-marker.js';
+
 export const YOUTUBE_ACQUISITIONS_STREAM = 'karaoke:youtube:acquisitions:v1';
 
 @Injectable()
@@ -25,18 +27,42 @@ export class RedisStreamYouTubeAcquisitionQueue
   }
 
   async enqueue(job: YouTubeAcquisitionJobV1): Promise<void> {
-    await this.redis.xadd(
-      YOUTUBE_ACQUISITIONS_STREAM,
-      'MAXLEN',
-      '~',
-      '100000',
-      '*',
-      'acquisitionJobId',
-      job.acquisitionJobId,
-      'contractVersion',
-      '1',
-      'payload',
-      JSON.stringify(job),
+    const results = await this.redis
+      .multi()
+      .set(
+        queuedMarkerKey(
+          YOUTUBE_ACQUISITIONS_STREAM,
+          job.acquisitionJobId,
+          job.attempt,
+        ),
+        '1',
+        'EX',
+        QUEUED_MARKER_TTL_SECONDS,
+      )
+      .xadd(
+        YOUTUBE_ACQUISITIONS_STREAM,
+        'MAXLEN',
+        '~',
+        '100000',
+        '*',
+        'acquisitionJobId',
+        job.acquisitionJobId,
+        'contractVersion',
+        '1',
+        'payload',
+        JSON.stringify(job),
+      )
+      .exec();
+    const failed = results?.find(([error]) => error)?.[0];
+    if (!results || failed)
+      throw failed ?? new Error('Redis aborted the enqueue');
+  }
+
+  async isQueued(jobId: string, attempt: number): Promise<boolean> {
+    return (
+      (await this.redis.exists(
+        queuedMarkerKey(YOUTUBE_ACQUISITIONS_STREAM, jobId, attempt),
+      )) === 1
     );
   }
 

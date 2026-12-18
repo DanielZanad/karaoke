@@ -14,6 +14,7 @@ const POSITIVE_INTEGERS = [
   'REDIS_PORT',
   'MAX_UPLOAD_BYTES',
   'MAX_YOUTUBE_AUDIO_BYTES',
+  'AUTH_RATE_LIMIT_PER_MINUTE',
   'AUTH_TOKEN_TTL_SECONDS',
   'MAX_PARTY_PARTICIPANTS',
   'ASSET_URL_TTL_SECONDS',
@@ -21,6 +22,7 @@ const POSITIVE_INTEGERS = [
   'PROCESSING_STALL_TIMEOUT_MS',
   'ACQUISITION_STALL_TIMEOUT_MS',
   'TURN_CREDENTIAL_TTL_SECONDS',
+  'STORAGE_SWEEP_GRACE_MS',
 ];
 
 export function validateEnv(
@@ -41,11 +43,11 @@ export function validateEnv(
     )
       errors.push(`${key} must be a positive integer`);
   }
-  const interval = value('RECONCILE_INTERVAL_MS');
-  if (interval && !/^\d+$/.test(interval))
-    errors.push(
-      'RECONCILE_INTERVAL_MS must be a non-negative integer (0 disables)',
-    );
+  for (const key of ['RECONCILE_INTERVAL_MS', 'STORAGE_SWEEP_INTERVAL_MS']) {
+    const interval = value(key);
+    if (interval && !/^\d+$/.test(interval))
+      errors.push(`${key} must be a non-negative integer (0 disables)`);
+  }
 
   const workerToken = value('WORKER_CALLBACK_TOKEN');
   if (
@@ -69,8 +71,11 @@ export function validateEnv(
   if (production && !authSecret)
     errors.push('AUTH_TOKEN_SECRET is required in production');
 
-  if (!['', 'true', 'false'].includes(value('YOUTUBE_ALLOW_ANY_CHANNEL')))
-    errors.push('YOUTUBE_ALLOW_ANY_CHANNEL must be true or false');
+  if (!['', 'text', 'json'].includes(value('LOG_FORMAT')))
+    errors.push('LOG_FORMAT must be text or json');
+  for (const flag of ['YOUTUBE_ALLOW_ANY_CHANNEL', 'ALLOW_REGISTRATION'])
+    if (!['', 'true', 'false'].includes(value(flag)))
+      errors.push(`${flag} must be true or false`);
 
   for (const channel of value('YOUTUBE_ALLOWED_CHANNEL_IDS')
     .split(',')

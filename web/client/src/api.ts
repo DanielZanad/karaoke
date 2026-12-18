@@ -180,6 +180,10 @@ export class ApiClient {
     });
   }
 
+  registration() {
+    return this.request<{ open: boolean; firstAccount: boolean }>('/auth/registration');
+  }
+
   register(email: string, displayName: string, password: string) {
     return this.request<Session>('/auth/register', {
       method: 'POST',
@@ -192,6 +196,23 @@ export class ApiClient {
       method: 'POST',
       body: form,
     });
+  }
+
+  /** Whether the audio and YouTube workers are running (no sign-in needed). */
+  workers() {
+    return this.request<{ workers: import('./workers').WorkersHealth }>('/health/workers').then(
+      (body) => body.workers,
+    );
+  }
+
+  /** The server's song library, newest first (host accounts only). */
+  songs() {
+    return this.request<{ songs: Song[] }>('/songs');
+  }
+
+  /** Removes the song and its audio files; 409 SONG_IN_USE while queued in an open party. */
+  deleteSong(id: string) {
+    return this.request<null>(`/songs/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   song(id: string) {

@@ -27,6 +27,7 @@ import type {
   ParticipantRecord,
   PartyRecord,
   PartySnapshot,
+  QueueItemStatus,
 } from './party.types.js';
 
 export interface PartyUseCaseOptions {
@@ -50,6 +51,13 @@ export interface ParticipantSession {
 
 const ROOM_CODE_ATTEMPTS = 8;
 const ACTIVE_QUEUE = ['PLAYING', 'QUEUED'] as const;
+const ALL_QUEUE: QueueItemStatus[] = [
+  'QUEUED',
+  'PLAYING',
+  'PLAYED',
+  'SKIPPED',
+  'REMOVED',
+];
 
 export class PartyUseCases {
   constructor(
@@ -197,6 +205,24 @@ export class PartyUseCases {
     if (!party)
       throw new UnauthenticatedError('Participant session is not valid');
     return { party, participant };
+  }
+
+  /**
+   * A participant token opens only the songs of its own open party's queue
+   * (any status, so a just-played song still loads). Anything else looks
+   * missing, so tokens cannot be used to probe the song library.
+   */
+  async assertCanReadSong(
+    context: ParticipantContext,
+    songId: string,
+  ): Promise<void> {
+    const party = await this.parties.findParty(context.party.id);
+    const items =
+      party?.status === 'OPEN'
+        ? await this.parties.listQueueItems(party.id, [...ALL_QUEUE])
+        : [];
+    if (!items.some((item) => item.song.id === songId))
+      throw new NotFoundError('Song not found', 'SONG_NOT_FOUND');
   }
 
   /** Full state for initial render and reconnection. */

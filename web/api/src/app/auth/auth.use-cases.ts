@@ -1,11 +1,13 @@
 import type {
   AccessTokenSigner,
+  AuthOptions,
   PasswordHasher,
   UserRecord,
   UserRepository,
 } from './auth.ports.js';
 import {
   ConflictError,
+  ForbiddenError,
   UnauthenticatedError,
   ValidationError,
 } from '../shared/application.errors.js';
@@ -45,12 +47,32 @@ export function normalizeDisplayName(value: unknown): string {
   return displayName;
 }
 
+function registrationClosed(): ForbiddenError {
+  return new ForbiddenError(
+    'Registration is closed: sign in with the existing host account, or set ALLOW_REGISTRATION=true',
+    'REGISTRATION_CLOSED',
+  );
+}
+
 export class AuthUseCases {
   constructor(
     private readonly users: UserRepository,
     private readonly hasher: PasswordHasher,
     private readonly tokens: AccessTokenSigner,
+    private readonly options: AuthOptions = { allowRegistration: true },
   ) {}
+
+  /**
+   * Whether `register` can currently succeed for a new email, and whether
+   * this would be the instance's first account (initial setup).
+   */
+  async registration(): Promise<{ open: boolean; firstAccount: boolean }> {
+    const firstAccount = !(await this.users.hasAnyUser());
+    return {
+      open: this.options.allowRegistration || firstAccount,
+      firstAccount,
+    };
+  }
 
   async register(input: {
     email: unknown;
@@ -60,11 +82,19 @@ export class AuthUseCases {
     const email = this.normalizeEmail(input.email);
     const displayName = normalizeDisplayName(input.displayName);
     const password = this.validatePassword(input.password);
-    const user = await this.users.create({
+    // Checked before hashing so closed sign-up stays cheap to refuse.
+    if (!(await this.registration()).open) throw registrationClosed();
+    const account = {
       email,
       displayName,
       passwordHash: await this.hasher.hash(password),
-    });
+    };
+    if (!this.options.allowRegistration) {
+      const first = await this.users.createFirst(account);
+      if (!first) throw registrationClosed();
+      return this.session(first);
+    }
+    const user = await this.users.create(account);
     if (!user)
       throw new ConflictError(
         'An account already exists for this email',

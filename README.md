@@ -143,7 +143,7 @@ karaoke/
 │   └── compose.yaml             # Local service orchestration (Postgres, Redis, API, workers, client)
 │
 ├── scripts/
-│   └── smoke-audio.sh           # Upload -> process -> playable end-to-end check
+│   └── smoke-karaoke.sh         # Core flow end-to-end check (song, party, guest, delete)
 │
 └── README.md
 ```
@@ -493,7 +493,7 @@ The roadmap is ordered around delivering the complete karaoke experience early: 
 - [x] Generate and store instrumental and isolated vocal tracks in attempt-scoped storage paths.
 - [x] Reuse completed processed assets for equivalent content rather than enqueueing duplicate work.
 - [x] Build the basic player for instrumental playback with synchronized lyric highlighting.
-- [ ] Verify the complete acquisition/upload → Rust processing → asset storage → playback flow end to end (`scripts/smoke-audio.sh` is ready; run it against the Docker stack with Demucs).
+- [x] Verify the complete acquisition/upload → Rust processing → asset storage → playback flow end to end (`scripts/smoke-karaoke.sh`, run against a clean Docker install with Demucs).
 
 **Progress:** The API, YouTube acquisition worker, and Rust FFmpeg/Demucs worker image are implemented. A synthetic permitted WAV was uploaded, processed, and verified with instrumental/vocal assets. Live YouTube acquisition and frontend playback remain unverified/incomplete. Only acquire content you are authorized to download and process and where the platform's terms permit the method.
 
@@ -526,15 +526,17 @@ The roadmap is ordered around delivering the complete karaoke experience early: 
 **Milestone:** A host and multiple guests on separate smartphones can join a party, enable their microphones, and have their voices mixed live with the instrumental through the host PC speakers. Raw audio is carried by WebRTC rather than Socket.IO, and the offline Rust/FFmpeg/Demucs pipeline remains unchanged.
 
 ### Phase 4 — Reliability and Self-Hosted Release
-- [ ] Enforce host/guest authorization and validate all API and real-time actions against party membership and role.
+- [x] Enforce host/guest authorization and validate all API and real-time actions against party membership and role.
 - [x] Harden uploads with file-size/type limits, safe storage paths, and clear failure responses.
 - [x] Make job dispatch and processing resilient to retries, duplicate delivery, worker restarts, and unavailable dependencies.
-- [ ] Add health checks, useful structured logs, and operational visibility for API and worker failures.
-- [ ] Configure storage paths and retention/cleanup for originals, temporary files, and processed assets.
-- [ ] Document configuration, startup, upgrades, backups, and recovery for a self-hosted deployment.
-- [ ] Verify a clean local deployment with Docker Compose and run end-to-end tests for the core karaoke flow.
+- [x] Add health checks, useful structured logs, and operational visibility for API and worker failures.
+- [x] Configure storage paths and retention/cleanup for originals, temporary files, and processed assets.
+- [x] Document configuration, startup, upgrades, backups, and recovery for a self-hosted deployment.
+- [x] Verify a clean local deployment with Docker Compose and run end-to-end tests for the core karaoke flow.
 
 **Milestone:** A fresh self-hosted installation can run the complete host/guest karaoke flow and recover predictably from common service or job failures.
+
+**Progress:** Done; the operator guide is [`docs/self-hosting.md`](docs/self-hosting.md). Guest tokens reach only their own party's queued songs; sign-up closes after the first (owner) account and sign-in is rate-limited. Hosts can delete songs (with their files) from the new library list, and a storage sweep removes files no song or running job uses. `/health/workers` reports whether the workers are listening, and the app warns when a song waits for a stopped worker. A clean Compose install (separate project, CPU only) passed `scripts/smoke-karaoke.sh` and recovered from a stopped worker, a worker restart mid-job, and an emptied Redis; the last two exposed gaps that are now fixed (lost queue entries are re-sent; workers recreate a missing consumer group).
 
 ### Phase 5 — Lyrics Editor
 - [ ] Build the lyrics synchronization interface and audio timeline.

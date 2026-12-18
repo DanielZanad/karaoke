@@ -6,9 +6,11 @@ import { SongSearch } from './SongSearch';
 import { GuestPartyPage } from './party/GuestParty';
 import { HostPartyPage } from './party/HostParty';
 import { withoutDeleted } from './stored-lists';
+import { useWorkerWarning } from './workers';
 
 const SESSION_KEY = 'karaoke.session';
-const RECENT_KEY = 'karaoke.recentSongs';
+// Songs opened in this browser, from before the server library list existed.
+const LEGACY_RECENT_KEY = 'karaoke.recentSongs';
 
 function loadSession(): Session | null {
   try {
@@ -16,14 +18,6 @@ function loadSession(): Session | null {
     return session && new Date(session.expiresAt) > new Date() ? session : null;
   } catch {
     return null;
-  }
-}
-
-function loadRecent(): Array<{ id: string; title: string }> {
-  try {
-    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as Array<{ id: string; title: string }>;
-  } catch {
-    return [];
   }
 }
 
@@ -59,7 +53,6 @@ function useLocation(): [URL, (to: string) => void] {
 export function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
   const [url, navigate] = useLocation();
-  const [recent, setRecent] = useState(loadRecent);
   const api = useMemo(() => new ApiClient(session?.accessToken ?? null), [session]);
 
   const signIn = (next: Session) => {
@@ -70,33 +63,8 @@ export function App() {
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
   }, []);
-  const open = useCallback(
-    (song: { id: string; title: string }) => {
-      setRecent((current) => {
-        const next = [song, ...current.filter((item) => item.id !== song.id)].slice(0, 20);
-        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-        return next;
-      });
-      navigate(`/?song=${song.id}`);
-    },
-    [navigate],
-  );
-
-  // Forget recent songs that were deleted on the server.
-  const signedIn = session !== null;
-  useEffect(() => {
-    if (!signedIn) return;
-    let cancelled = false;
-    const stored = loadRecent();
-    void withoutDeleted(stored, (song) => api.song(song.id)).then((kept) => {
-      if (cancelled || kept.length === stored.length) return;
-      localStorage.setItem(RECENT_KEY, JSON.stringify(kept));
-      setRecent(kept);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, signedIn]);
+  const open = useCallback((song: { id: string }) => navigate(`/?song=${song.id}`), [navigate]);
+  useEffect(() => localStorage.removeItem(LEGACY_RECENT_KEY), []);
 
   const joinMatch = /^\/join\/([A-Za-z0-9]{4,12})\/?$/.exec(url.pathname);
   const partyMatch = /^\/party\/([0-9a-f-]{36})\/?$/.exec(url.pathname);
@@ -107,12 +75,15 @@ export function App() {
   else if (!session) page = <AuthPanel api={api} onSession={signIn} />;
   else if (partyMatch)
     page = <HostPartyPage key={partyMatch[1]} userApi={api} partyId={partyMatch[1]} onUnauthorized={signOut} />;
-  else if (songId) page = <Player key={songId} api={api} songId={songId} onUnauthorized={signOut} />;
+  else if (songId)
+    page = (
+      <Player key={songId} api={api} songId={songId} onUnauthorized={signOut} onDeleted={() => navigate('/')} />
+    );
   else
     page = (
       <>
         <Parties api={api} onOpen={(id) => navigate(`/party/${id}`)} />
-        <Library api={api} recent={recent} onOpen={open} />
+        <Library api={api} onOpen={open} onUnauthorized={signOut} />
       </>
     );
 
@@ -210,6 +181,24 @@ function AuthPanel({ api, onSession }: { api: ApiClient; onSession: (session: Se
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Unknown until the API answers; sign-in works either way.
+  const [registration, setRegistration] = useState<{ open: boolean; firstAccount: boolean } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.registration().then(
+      (state) => {
+        if (!active) return;
+        setRegistration(state);
+        // A fresh install has no account yet: start with creating it.
+        if (state.firstAccount) setMode('register');
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [api]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -234,6 +223,9 @@ function AuthPanel({ api, onSession }: { api: ApiClient; onSession: (session: Se
   return (
     <main className="panel narrow">
       <h1>{mode === 'login' ? 'Sign in' : 'Create a host account'}</h1>
+      {mode === 'register' && registration?.firstAccount && (
+        <p className="muted">First start: this account will own this karaoke server. Other accounts can be created only if the server allows it.</p>
+      )}
       <form onSubmit={submit} className="stack">
         <label>
           Email
@@ -242,7 +234,7 @@ function AuthPanel({ api, onSession }: { api: ApiClient; onSession: (session: Se
         {mode === 'register' && (
           <label>
             Display name
-            <input name="displayName" required maxLength={80} />
+            <input name="displayName" required maxLength={40} />
           </label>
         )}
         <label>
@@ -258,21 +250,23 @@ function AuthPanel({ api, onSession }: { api: ApiClient; onSession: (session: Se
         {error && <p className="error" role="alert">{error}</p>}
         <button type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Register'}</button>
       </form>
-      <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-        {mode === 'login' ? 'Need an account? Register' : 'Have an account? Sign in'}
-      </button>
+      {(mode === 'register' || registration?.open !== false) && (
+        <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+          {mode === 'login' ? 'Need an account? Register' : 'Have an account? Sign in'}
+        </button>
+      )}
     </main>
   );
 }
 
 function Library({
   api,
-  recent,
   onOpen,
+  onUnauthorized,
 }: {
   api: ApiClient;
-  recent: Array<{ id: string; title: string }>;
-  onOpen: (song: { id: string; title: string }) => void;
+  onOpen: (song: { id: string }) => void;
+  onUnauthorized: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -285,7 +279,7 @@ function Library({
     setError(null);
     try {
       const { song } = await api.upload(form);
-      onOpen({ id: song.id, title: song.title });
+      onOpen({ id: song.id });
     } catch (caught) {
       setError(errorText(caught));
     } finally {
@@ -293,11 +287,6 @@ function Library({
     }
   }
 
-  function openById(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const id = String(new FormData(event.currentTarget).get('songId')).trim();
-    if (id) onOpen({ id, title: id });
-  }
 
   return (
     <main className="panel">
@@ -338,23 +327,94 @@ function Library({
           <button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button>
         </form>
       </details>
-      <section>
-        <h2>Open a song</h2>
-        <form onSubmit={openById} className="row">
-          <input name="songId" placeholder="Song ID" aria-label="Song ID" />
-          <button type="submit">Open</button>
-        </form>
-        {recent.length > 0 && (
-          <ul className="recent">
-            {recent.map((song) => (
-              <li key={song.id}>
-                <button className="link" onClick={() => onOpen(song)}>{song.title}</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <SongLibrary api={api} onOpen={onOpen} onUnauthorized={onUnauthorized} />
     </main>
+  );
+}
+
+const PLAYBACK_LABEL: Record<Song['playback'], string> = {
+  READY: 'Ready',
+  SUCCEEDED: 'Ready',
+  DOWNLOADING: 'Downloading',
+  QUEUED: 'Waiting to process',
+  RUNNING: 'Removing vocals',
+  FAILED: 'Failed',
+  NO_AUDIO: 'No audio',
+};
+
+/** Every song on the server, with a delete action that also frees its files. */
+function SongLibrary({
+  api,
+  onOpen,
+  onUnauthorized,
+}: {
+  api: ApiClient;
+  onOpen: (song: { id: string }) => void;
+  onUnauthorized: () => void;
+}) {
+  const [songs, setSongs] = useState<Song[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setSongs((await api.songs()).songs);
+      setError(null);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) onUnauthorized();
+      else setError(errorText(caught));
+    }
+  }, [api, onUnauthorized]);
+
+  // Refresh while something is still downloading or processing.
+  const busy = songs?.some((song) => !['READY', 'SUCCEEDED', 'FAILED', 'NO_AUDIO'].includes(song.playback));
+  useEffect(() => {
+    void load();
+    if (!busy) return;
+    const timer = window.setInterval(() => void load(), 5_000);
+    return () => window.clearInterval(timer);
+  }, [load, busy]);
+
+  const workerWarning = useWorkerWarning(api, songs?.map((song) => song.playback) ?? []);
+
+  async function remove(song: Song) {
+    if (!window.confirm(`Delete "${song.title}" and its audio files? This cannot be undone.`)) return;
+    setDeleting(song.id);
+    try {
+      await api.deleteSong(song.id);
+      setSongs((current) => current?.filter((item) => item.id !== song.id) ?? null);
+      setError(null);
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Song library</h2>
+      {error && <p className="error" role="alert">{error}</p>}
+      {workerWarning && <p className="warn-text" role="status">{workerWarning}</p>}
+      {songs === null && !error && <p className="muted">Loading…</p>}
+      {songs?.length === 0 && <p className="muted">No songs yet. Search above to add one.</p>}
+      {songs && songs.length > 0 && (
+        <ul className="library">
+          {songs.map((song) => (
+            <li key={song.id}>
+              <button className="link" onClick={() => onOpen(song)}>
+                {song.title}
+              </button>
+              {song.artist && <span className="muted"> · {song.artist}</span>}
+              <span className={`badge ${song.playback === 'FAILED' ? 'warn' : PLAYBACK_LABEL[song.playback] === 'Ready' ? 'ok' : ''}`}>{PLAYBACK_LABEL[song.playback]}</span>
+              <button className="link danger" disabled={deleting === song.id} onClick={() => void remove(song)}>
+                {deleting === song.id ? 'Deleting…' : 'Delete'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -362,10 +422,12 @@ function Player({
   api,
   songId,
   onUnauthorized,
+  onDeleted,
 }: {
   api: ApiClient;
   songId: string;
   onUnauthorized: () => void;
+  onDeleted: () => void;
 }) {
   const [song, setSong] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -437,6 +499,18 @@ function Player({
     }
   }
 
+  const workerWarning = useWorkerWarning(api, song ? [song.playback] : []);
+
+  async function remove() {
+    if (!song || !window.confirm(`Delete "${song.title}" and its audio files? This cannot be undone.`)) return;
+    try {
+      await api.deleteSong(song.id);
+      onDeleted();
+    } catch (caught) {
+      handle(caught, setError);
+    }
+  }
+
   if (error && !song) return <main className="panel"><p className="error" role="alert">{error}</p></main>;
   if (!song) return <main className="panel"><p className="muted">Loading…</p></main>;
 
@@ -452,6 +526,7 @@ function Player({
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {workerWarning && <p className="warn-text" role="status">{workerWarning}</p>}
       {!ready && (
         <ProcessingState
           playback={song.playback}
@@ -473,6 +548,11 @@ function Player({
         <KaraokeView audioUrl={audioUrl} lyrics={lyrics} lyricsError={lyricsError} onOffsetChange={changeOffset} />
       )}
       {ready && !audioUrl && !error && <p className="muted">Preparing audio…</p>}
+      <p>
+        <button className="link danger" onClick={() => void remove()}>
+          Delete this song
+        </button>
+      </p>
     </main>
   );
 }

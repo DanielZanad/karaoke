@@ -42,6 +42,15 @@ export interface AcquisitionContext {
  */
 export interface SongRepository {
   findSong(id: string): Promise<SongRecord | null>;
+  /**
+   * Deletes a song with its assets, jobs, lyrics and past queue entries.
+   * Refused (`in-use`) while it is queued or playing in an open party.
+   * Returns the asset keys so the caller can remove the files.
+   */
+  deleteSong(id: string): Promise<DeleteSongResult>;
+  /** The library, newest first. */
+  listSongs(limit: number): Promise<SongRecord[]>;
+  storageReferences(): Promise<StorageReferences>;
   /** The song owning an ORIGINAL asset with this content hash, if any. */
   findSongByOriginalChecksum(checksum: string): Promise<SongRecord | null>;
   /**
@@ -112,10 +121,11 @@ export interface SongRepository {
     storageKey: string;
   }): Promise<AcquisitionContext | null>;
   markYouTubeAcquisitionEnqueued(id: string, attempt: number): Promise<void>;
-  /** QUEUED attempts never put on the queue, created before `before`. */
-  findUndispatchedYouTubeAcquisitions(
-    before: Date,
-  ): Promise<AcquisitionContext[]>;
+  /**
+   * QUEUED attempts last changed before `before`, oldest first: never put on
+   * the queue (`enqueuedAt` null), or put there and still waiting.
+   */
+  findWaitingYouTubeAcquisitions(before: Date): Promise<AcquisitionContext[]>;
   /** RUNNING attempts without a status update since `before`. */
   findStalledYouTubeAcquisitions(
     before: Date,
@@ -181,7 +191,8 @@ export interface SongRepository {
     fromAttempt: number;
   }): Promise<ProcessingJobContext | null>;
   markProcessingJobEnqueued(id: string, attempt: number): Promise<void>;
-  findUndispatchedProcessingJobs(before: Date): Promise<ProcessingJobContext[]>;
+  /** Like `findWaitingYouTubeAcquisitions`, for processing jobs. */
+  findWaitingProcessingJobs(before: Date): Promise<ProcessingJobContext[]>;
   findStalledProcessingJobs(before: Date): Promise<ProcessingJobRecord[]>;
 }
 
@@ -205,6 +216,8 @@ export interface YouTubeVideoMetadataProvider {
 
 export interface YouTubeAcquisitionQueue {
   enqueue(job: YouTubeAcquisitionJobV1): Promise<void>;
+  /** See `AudioJobQueue.isQueued`. */
+  isQueued(jobId: string, attempt: number): Promise<boolean>;
 }
 
 export interface FileStorage {
@@ -217,10 +230,40 @@ export interface FileStorage {
   exists(key: string): Promise<boolean>;
   /** Streams an object, optionally a byte range (inclusive). */
   read(key: string, range?: { start: number; end: number }): Promise<Readable>;
+  /** Every object under a prefix (recursively), e.g. `processed/`. */
+  list(prefix: string): Promise<StoredObject[]>;
+  /** Removes empty folders under a prefix last changed before `before`. */
+  removeEmptyFolders(prefix: string, before: Date): Promise<void>;
 }
+
+export interface StoredObject {
+  key: string;
+  sizeBytes: number;
+  modifiedAt: Date;
+}
+
+/**
+ * What the database says about storage, read as one consistent snapshot:
+ * keys that assets point to, and the folders that queued or running job
+ * attempts may still write into.
+ */
+export interface StorageReferences {
+  keys: Set<string>;
+  inFlightPrefixes: string[];
+}
+
+export type DeleteSongResult =
+  | { status: 'deleted'; storageKeys: string[] }
+  | { status: 'not-found' }
+  | { status: 'in-use' };
 
 export interface AudioJobQueue {
   enqueue(job: AudioProcessingJobV1): Promise<void>;
+  /**
+   * Whether the queue still holds this attempt (false after the queue lost
+   * its data, e.g. Redis was emptied). Throws when the queue is unreachable.
+   */
+  isQueued(jobId: string, attempt: number): Promise<boolean>;
 }
 
 export interface LyricsLookup {

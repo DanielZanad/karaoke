@@ -75,8 +75,9 @@ export const CurrentParticipant = createParamDecorator(
 );
 
 /**
- * Accepts either a registered-user access token or any participant token:
- * used for read-only song routes the party player and guests need.
+ * Accepts a registered-user access token, or a participant token for a song
+ * in that participant's open party queue: used by the read-only `:songId`
+ * routes the party player needs. Other songs look missing to participants.
  */
 @Injectable()
 export class MemberAuthGuard implements CanActivate {
@@ -89,8 +90,12 @@ export class MemberAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = bearerToken(request.headers.authorization);
     if (token?.startsWith('pt_')) {
-      request.participantContext =
-        await this.parties.authenticateParticipant(token);
+      const participant = await this.parties.authenticateParticipant(token);
+      const songId = request.params.songId;
+      if (typeof songId !== 'string')
+        throw new NotFoundError('Not found', 'NOT_FOUND');
+      await this.parties.assertCanReadSong(participant, songId);
+      request.participantContext = participant;
       return true;
     }
     request.user = await this.auth.authenticate(token);

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -140,6 +141,13 @@ export class SongsController {
     private readonly acquisitions: AcquisitionUseCases,
   ) {}
 
+  /** The library for the host's song list, newest first. */
+  @Get()
+  @UseGuards(UserAuthGuard)
+  async list() {
+    return { songs: (await this.songs.listSongs()).map(songDto) };
+  }
+
   @Get('search')
   @UseGuards(UserAuthGuard)
   async search(
@@ -198,6 +206,14 @@ export class SongsController {
   @UseGuards(MemberAuthGuard)
   async getSong(@Param('songId', new ParseUUIDPipe()) songId: string) {
     return songDto(await this.songs.getSong(songId));
+  }
+
+  /** Removes the song and its audio files (409 SONG_IN_USE while queued). */
+  @Delete(':songId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(UserAuthGuard)
+  async deleteSong(@Param('songId', new ParseUUIDPipe()) songId: string) {
+    await this.songs.deleteSong(songId);
   }
 
   @Get(':songId/lyrics')

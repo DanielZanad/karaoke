@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { vi } from 'vitest';
 import { AcquisitionUseCases } from './acquisition.use-cases.js';
+import { processingOutputPrefix } from './audio-job.js';
 import { ProcessingUseCases } from './processing.use-cases.js';
 import type {
   AcquisitionContext,
   AudioProcessingJobV1,
+  DeleteSongResult,
   FileStorage,
   ProcessingJobContext,
+  StorageReferences,
+  StoredObject,
   ProviderLyrics,
   SongRepository,
   YouTubeVideoMetadataProvider,
@@ -35,7 +39,54 @@ export class InMemorySongRepository implements SongRepository {
   lyrics = new Map<string, LyricsRecord>();
   transcripts = new Map<string, TranscriptRecord>();
 
+  /** Songs a test marks as queued or playing in an open party. */
+  inUse = new Set<string>();
+
   constructor(private readonly now: () => Date) {}
+
+  async listSongs(limit: number): Promise<SongRecord[]> {
+    return [...this.songs.values()]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((song) => this.song(song.id)!);
+  }
+
+  async deleteSong(id: string): Promise<DeleteSongResult> {
+    if (!this.songs.has(id)) return { status: 'not-found' };
+    if (this.inUse.has(id)) return { status: 'in-use' };
+    const storageKeys: string[] = [];
+    for (const [assetId, asset] of this.assets)
+      if (asset.songId === id) {
+        storageKeys.push(asset.storageKey);
+        this.assets.delete(assetId);
+      }
+    for (const map of [this.jobs, this.acquisitions])
+      for (const [jobId, job] of map) if (job.songId === id) map.delete(jobId);
+    this.lyrics.delete(id);
+    this.transcripts.delete(id);
+    this.songs.delete(id);
+    return { status: 'deleted', storageKeys };
+  }
+
+  async storageReferences(): Promise<StorageReferences> {
+    const inFlight = (status: string) =>
+      status === 'QUEUED' || status === 'RUNNING';
+    return {
+      keys: new Set([...this.assets.values()].map((a) => a.storageKey)),
+      inFlightPrefixes: [
+        ...[...this.jobs.values()]
+          .filter((job) => inFlight(job.status))
+          .map((job) =>
+            processingOutputPrefix(job.songId, job.id, job.attempt),
+          ),
+        ...[...this.acquisitions.values()]
+          .filter((job) => inFlight(job.status))
+          .map((job) =>
+            job.storageKey.slice(0, job.storageKey.lastIndexOf('/') + 1),
+          ),
+      ],
+    };
+  }
 
   private song(id: string): SongRecord | null {
     const song = this.songs.get(id);
@@ -303,10 +354,10 @@ export class InMemorySongRepository implements SongRepository {
       job.enqueuedAt = this.now();
   }
 
-  async findUndispatchedYouTubeAcquisitions(before: Date) {
+  async findWaitingYouTubeAcquisitions(before: Date) {
     const result: AcquisitionContext[] = [];
     for (const job of this.acquisitions.values())
-      if (job.status === 'QUEUED' && !job.enqueuedAt && job.updatedAt < before)
+      if (job.status === 'QUEUED' && job.updatedAt < before)
         result.push((await this.findYouTubeAcquisition(job.id))!);
     return result;
   }
@@ -490,10 +541,10 @@ export class InMemorySongRepository implements SongRepository {
       job.enqueuedAt = this.now();
   }
 
-  async findUndispatchedProcessingJobs(before: Date) {
+  async findWaitingProcessingJobs(before: Date) {
     const result: ProcessingJobContext[] = [];
     for (const job of this.jobs.values())
-      if (job.status === 'QUEUED' && !job.enqueuedAt && job.updatedAt < before)
+      if (job.status === 'QUEUED' && job.updatedAt < before)
         result.push((await this.findProcessingJob(job.id))!);
     return result;
   }
@@ -507,13 +558,32 @@ export class InMemorySongRepository implements SongRepository {
 
 export class InMemoryStorage implements FileStorage {
   files = new Map<string, Uint8Array>();
+  modifiedAt = new Map<string, Date>();
+  constructor(
+    private readonly now: () => Date = () =>
+      new Date('2026-12-17T12:00:00.000Z'),
+  ) {}
   async write(key: string, contents: Uint8Array) {
     if (this.files.has(key)) return false;
     this.files.set(key, contents);
+    this.modifiedAt.set(key, this.now());
     return true;
   }
   async delete(key: string) {
     this.files.delete(key);
+    this.modifiedAt.delete(key);
+  }
+  async list(prefix: string): Promise<StoredObject[]> {
+    return [...this.files]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, contents]) => ({
+        key,
+        sizeBytes: contents.byteLength,
+        modifiedAt: this.modifiedAt.get(key) ?? this.now(),
+      }));
+  }
+  async removeEmptyFolders() {
+    // Keys are flat here; there are no folders to remove.
   }
   async exists(key: string) {
     return this.files.has(key);
@@ -537,20 +607,38 @@ export function makeSongs(options: { allowAnyChannel?: boolean } = {}) {
   let now = new Date('2026-12-17T12:00:00.000Z');
   const clock = { now: () => now };
   const repository = new InMemorySongRepository(clock.now);
-  const storage = new InMemoryStorage();
+  const storage = new InMemoryStorage(clock.now);
   const audioJobs: AudioProcessingJobV1[] = [];
   const audioQueue = {
     fail: false,
+    /** Entries Redis still holds; `lose()` empties it like a flushed Redis. */
+    held: new Set<string>(),
     enqueue: vi.fn(async (job: AudioProcessingJobV1) => {
       if (audioQueue.fail) throw new Error('redis down');
       audioJobs.push(job);
+      audioQueue.held.add(`${job.jobId}:${job.attempt}`);
     }),
+    isQueued: vi.fn(async (jobId: string, attempt: number) => {
+      if (audioQueue.fail) throw new Error('redis down');
+      return audioQueue.held.has(`${jobId}:${attempt}`);
+    }),
+    lose() {
+      audioQueue.held.clear();
+    },
   };
   const acquisitionJobs: YouTubeAcquisitionJobV1[] = [];
   const acquisitionQueue = {
+    held: new Set<string>(),
     enqueue: vi.fn(async (job: YouTubeAcquisitionJobV1) => {
       acquisitionJobs.push(job);
+      acquisitionQueue.held.add(`${job.acquisitionJobId}:${job.attempt}`);
     }),
+    isQueued: vi.fn(async (jobId: string, attempt: number) =>
+      acquisitionQueue.held.has(`${jobId}:${attempt}`),
+    ),
+    lose() {
+      acquisitionQueue.held.clear();
+    },
   };
   const videos: YouTubeVideoMetadataProvider & {
     video: SongSearchResult | null;
@@ -601,6 +689,7 @@ export function makeSongs(options: { allowAnyChannel?: boolean } = {}) {
     1024,
   );
   return {
+    clock,
     repository,
     storage,
     audioQueue,

@@ -172,4 +172,20 @@ describe('AcquisitionUseCases', () => {
     expect(result.job).toMatchObject({ status: 'QUEUED', attempt: 2 });
     expect(env.acquisitionJobs.at(-1)?.storageKey).toContain('attempt-2');
   });
+
+  it('sends a waiting acquisition again only when the queue lost it', async () => {
+    const env = makeSongs();
+    env.videos.video = video();
+    await env.acquisitions.acquire(null, VIDEO, true);
+    env.advance(61_000);
+    expect(await env.acquisitions.reconcile()).toEqual({
+      dispatched: 0,
+      stalled: 0,
+    });
+    env.acquisitionQueue.lose();
+    expect(await env.acquisitions.reconcile()).toMatchObject({
+      dispatched: 1,
+    });
+    expect(env.acquisitionJobs).toHaveLength(2);
+  });
 });

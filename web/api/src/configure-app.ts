@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { clientOriginPolicy } from './infra/config/client-origins.js';
 import { MulterExceptionFilter } from './infra/http/multer-exception.filter.js';
@@ -17,6 +18,9 @@ export function configureApp(
   const origin = clientOriginPolicy(
     options.clientOrigin ?? app.get(ConfigService).get<string>('CLIENT_ORIGIN'),
   );
+  // The client nginx (a Docker-network peer) sets X-Forwarded-For to the
+  // real client address; the rate limit keys on it.
+  (app as NestExpressApplication).set('trust proxy', 'loopback, uniquelocal');
   app.useGlobalFilters(new MulterExceptionFilter());
   app.useWebSocketAdapter(new ConfiguredIoAdapter(app, origin));
   app.enableCors({ origin });

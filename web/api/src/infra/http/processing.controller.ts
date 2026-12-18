@@ -1,4 +1,5 @@
 import {
+  Logger,
   Body,
   Controller,
   Get,
@@ -13,7 +14,7 @@ import {
 import { PROCESSING_USE_CASES } from '../../app/songs/songs.module-tokens.js';
 import type { ProcessingUseCases } from '../../app/songs/processing.use-cases.js';
 import type { ProcessingJobRecord } from '../../app/songs/song.types.js';
-import { MemberAuthGuard, UserAuthGuard } from './auth.guards.js';
+import { UserAuthGuard } from './auth.guards.js';
 import { WorkerAuthGuard } from './worker-auth.guard.js';
 import { parseProcessingStatus } from './worker-status.parsers.js';
 
@@ -35,15 +36,48 @@ export function processingJobDto(job: ProcessingJobRecord) {
   };
 }
 
+/**
+ * One log line per finished attempt, so failures show up in `docker compose
+ * logs api` with the job, song and error code.
+ */
+export function logOutcome(
+  logger: Logger,
+  kind: string,
+  job: {
+    id: string;
+    songId: string;
+    status: string;
+    attempt: number;
+    maxAttempts: number;
+  },
+  reported: {
+    status: string;
+    attempt: number;
+    errorCode?: string;
+    errorMessage?: string;
+  },
+): void {
+  const subject = `${kind} job ${job.id} (song ${job.songId}) attempt ${reported.attempt}`;
+  if (reported.status === 'SUCCEEDED') logger.log(`${subject} succeeded`);
+  else if (reported.status === 'FAILED')
+    logger.warn(
+      `${subject} failed: ${reported.errorCode ?? 'UNKNOWN'} ${reported.errorMessage ?? ''}`.trim() +
+        (job.status === 'FAILED'
+          ? ` (no automatic retry; attempt ${job.attempt}/${job.maxAttempts})`
+          : ` (retrying as attempt ${job.attempt}/${job.maxAttempts})`),
+    );
+}
+
 @Controller('processing/jobs')
 export class ProcessingController {
+  private readonly logger = new Logger(ProcessingController.name);
   constructor(
     @Inject(PROCESSING_USE_CASES)
     private readonly processing: ProcessingUseCases,
   ) {}
 
   @Get(':jobId')
-  @UseGuards(MemberAuthGuard)
+  @UseGuards(UserAuthGuard)
   async get(@Param('jobId', new ParseUUIDPipe()) jobId: string) {
     const { job, song, inputAsset } = await this.processing.getJob(jobId);
     return {
@@ -78,10 +112,9 @@ export class ProcessingController {
     @Param('jobId', new ParseUUIDPipe()) jobId: string,
     @Body() body: unknown,
   ) {
-    const job = await this.processing.handleWorkerStatus(
-      jobId,
-      parseProcessingStatus(body),
-    );
+    const status = parseProcessingStatus(body);
+    const job = await this.processing.handleWorkerStatus(jobId, status);
+    logOutcome(this.logger, 'Processing', job, status);
     return { job: processingJobDto(job) };
   }
 }

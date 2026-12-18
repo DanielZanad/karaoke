@@ -206,9 +206,12 @@ export class ProcessingUseCases {
     const now = this.clock.now().getTime();
     let dispatched = 0;
     let stalled = 0;
-    for (const context of await this.songs.findUndispatchedProcessingJobs(
+    for (const context of await this.songs.findWaitingProcessingJobs(
       new Date(now - this.options.dispatchGraceMs),
     )) {
+      const { job } = context;
+      // Sent before: re-send only if the queue lost it (Redis emptied).
+      if (job.enqueuedAt && (await this.stillQueued(job))) continue;
       await this.dispatch(context);
       dispatched += 1;
     }
@@ -229,6 +232,15 @@ export class ProcessingUseCases {
       }
     }
     return { dispatched, stalled };
+  }
+
+  /** True when queued, or when the queue cannot be asked right now. */
+  private async stillQueued(job: ProcessingJobRecord): Promise<boolean> {
+    try {
+      return await this.queue.isQueued(job.id, job.attempt);
+    } catch {
+      return true;
+    }
   }
 
   private async retryIfTransient(

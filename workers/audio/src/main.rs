@@ -1014,6 +1014,10 @@ async fn ensure_consumer_group(connection: &mut MultiplexedConnection) -> Result
     }
 }
 
+fn is_missing_group(error: &anyhow::Error) -> bool {
+    error.to_string().contains("NOGROUP")
+}
+
 fn first_entry(reply: Option<StreamReadReply>) -> Option<StreamId> {
     reply
         .into_iter()
@@ -1153,6 +1157,18 @@ async fn main_loop() -> Result<()> {
                 }
                 EntryResult::Pending => backoff = next_backoff(backoff),
             },
+            // Redis lost its data (emptied or replaced) while we ran: the
+            // group is gone. Recreate it; the API re-sends the lost jobs.
+            Err(error) if is_missing_group(&error) => {
+                warn!("audio consumer group is missing; recreating it");
+                match ensure_consumer_group(&mut connection).await {
+                    Ok(()) => backoff = Duration::ZERO,
+                    Err(error) => {
+                        error!(%error, "could not recreate the audio consumer group");
+                        backoff = next_backoff(backoff);
+                    }
+                }
+            }
             Err(error) => {
                 error!(%error, "audio stream read failed");
                 backoff = next_backoff(backoff);
@@ -1181,6 +1197,14 @@ async fn main() -> Result<()> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn recognizes_a_missing_consumer_group() {
+        assert!(is_missing_group(&anyhow!(
+            "NOGROUP: No such key 'karaoke:audio:jobs:v1' or consumer group 'karaoke-audio-workers'"
+        )));
+        assert!(!is_missing_group(&anyhow!("Connection refused")));
+    }
 
     #[test]
     fn accepts_only_known_demucs_devices() {

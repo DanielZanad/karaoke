@@ -4,7 +4,10 @@ import type {
   AcquisitionContext,
   ProcessingJobContext,
   SongRepository,
+  DeleteSongResult,
+  StorageReferences,
 } from '../../../app/songs/song.ports.js';
+import { processingOutputPrefix } from '../../../app/songs/audio-job.js';
 import type {
   AudioAssetRecord,
   LyricsLineRecord,
@@ -125,6 +128,66 @@ export class PrismaSongRepository implements SongRepository {
     return song ? mapSong(song) : null;
   }
 
+  async deleteSong(id: string): Promise<DeleteSongResult> {
+    return this.prisma.$transaction(async (tx) => {
+      // Lock the song row so a concurrent queue add waits for the outcome.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Song" WHERE id = ${id}::uuid FOR UPDATE`;
+      if (locked.length === 0) return { status: 'not-found' as const };
+      const active = await tx.queueItem.findFirst({
+        where: {
+          songId: id,
+          status: { in: ['QUEUED', 'PLAYING'] },
+          party: { status: 'OPEN' },
+        },
+        select: { id: true },
+      });
+      if (active) return { status: 'in-use' as const };
+      const assets = await tx.audioAsset.findMany({
+        where: { songId: id },
+        select: { storageKey: true },
+      });
+      // Finished queue entries keep the song row (onDelete: Restrict).
+      await tx.queueItem.deleteMany({ where: { songId: id } });
+      await tx.song.delete({ where: { id } });
+      return {
+        status: 'deleted' as const,
+        storageKeys: assets.map((asset) => asset.storageKey),
+      };
+    });
+  }
+
+  async storageReferences(): Promise<StorageReferences> {
+    // One snapshot: a job finishing between the reads cannot drop out of
+    // both the in-flight and the referenced sets.
+    const [assets, jobs, acquisitions] = await this.prisma.$transaction(
+      [
+        this.prisma.audioAsset.findMany({ select: { storageKey: true } }),
+        this.prisma.processingJob.findMany({
+          where: { status: { in: ['QUEUED', 'RUNNING'] } },
+          select: { id: true, songId: true, attempt: true },
+        }),
+        this.prisma.youTubeAcquisitionJob.findMany({
+          where: { status: { in: ['QUEUED', 'RUNNING'] } },
+          select: { storageKey: true },
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return {
+      keys: new Set(assets.map((asset) => asset.storageKey)),
+      inFlightPrefixes: [
+        ...jobs.map((job) =>
+          processingOutputPrefix(job.songId, job.id, job.attempt),
+        ),
+        ...acquisitions.map(
+          (job) =>
+            `${job.storageKey.slice(0, job.storageKey.lastIndexOf('/'))}/`,
+        ),
+      ],
+    };
+  }
+
   async findSongByOriginalChecksum(
     checksum: string,
   ): Promise<SongRecord | null> {
@@ -179,6 +242,15 @@ export class PrismaSongRepository implements SongRepository {
       if (isUniqueViolation(error)) return null;
       throw error;
     }
+  }
+
+  async listSongs(limit: number): Promise<SongRecord[]> {
+    const songs = await this.prisma.song.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: limit,
+      include: songInclude,
+    });
+    return songs.map(mapSong);
   }
 
   async findSongsByYouTubeVideoIds(videoIds: string[]) {
@@ -365,13 +437,14 @@ export class PrismaSongRepository implements SongRepository {
     });
   }
 
-  async findUndispatchedYouTubeAcquisitions(
+  async findWaitingYouTubeAcquisitions(
     before: Date,
   ): Promise<AcquisitionContext[]> {
     const jobs = await this.prisma.youTubeAcquisitionJob.findMany({
-      where: { status: 'QUEUED', enqueuedAt: null, updatedAt: { lt: before } },
+      where: { status: 'QUEUED', updatedAt: { lt: before } },
       include: { song: { include: songInclude } },
-      take: 50,
+      orderBy: { updatedAt: 'asc' },
+      take: 100,
     });
     return jobs.map(({ song, ...job }) => ({
       song: mapSong(song),
@@ -671,13 +744,14 @@ export class PrismaSongRepository implements SongRepository {
     });
   }
 
-  async findUndispatchedProcessingJobs(
+  async findWaitingProcessingJobs(
     before: Date,
   ): Promise<ProcessingJobContext[]> {
     const jobs = await this.prisma.processingJob.findMany({
-      where: { status: 'QUEUED', enqueuedAt: null, updatedAt: { lt: before } },
+      where: { status: 'QUEUED', updatedAt: { lt: before } },
       include: { song: { include: songInclude }, inputAsset: true },
-      take: 50,
+      orderBy: { updatedAt: 'asc' },
+      take: 100,
     });
     return jobs.map(({ song, inputAsset, ...job }) => ({
       job: mapJob(job),

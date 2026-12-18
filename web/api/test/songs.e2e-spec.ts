@@ -1,7 +1,4 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -23,7 +20,6 @@ describe('Songs and processing (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let storage: FileStorage;
-  let storageRoot: string;
   let token: string;
   const jobs: AudioProcessingJobV1[] = [];
   const suffix = randomUUID().slice(0, 8);
@@ -37,9 +33,6 @@ describe('Songs and processing (e2e)', () => {
   }
 
   beforeAll(async () => {
-    storageRoot = mkdtempSync(join(tmpdir(), 'karaoke-e2e-'));
-    process.env.STORAGE_ROOT = storageRoot;
-    process.env.RECONCILE_INTERVAL_MS = '0';
     process.env.WORKER_CALLBACK_TOKEN ||=
       'e2e-worker-token-0123456789abcdef0123';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -68,11 +61,11 @@ describe('Songs and processing (e2e)', () => {
       where: { email: `songs-${suffix}@e2e.test` },
     });
     if (user) {
+      await prisma.party.deleteMany({ where: { hostUserId: user.id } });
       await prisma.song.deleteMany({ where: { addedByUserId: user.id } });
       await prisma.user.delete({ where: { id: user.id } });
     }
     await app.close();
-    rmSync(storageRoot, { recursive: true, force: true });
   });
 
   it('requires a signed-in host to upload', () =>
@@ -202,5 +195,88 @@ describe('Songs and processing (e2e)', () => {
     await request(server)
       .get(url.replace(/signature=[^&]+/, 'signature=forged'))
       .expect(403);
+  });
+
+  it('limits party tokens to queued songs and deletes a song once no party needs it', async () => {
+    const server = app.getHttpServer();
+    const auth = { authorization: `Bearer ${token}` };
+    const upload = await request(server)
+      .post('/songs/uploads')
+      .set(auth)
+      .field('title', `Delete me ${suffix}`)
+      .field('permissionConfirmed', 'true')
+      .attach('audio', wav(), { filename: 'd.wav', contentType: 'audio/wav' })
+      .expect(202);
+    const song = upload.body.song as { id: string };
+    const jobId = jobs.find((job) => job.songId === song.id)!.jobId;
+    const originalKey = (
+      await prisma.audioAsset.findFirstOrThrow({ where: { songId: song.id } })
+    ).storageKey;
+    // A worker output for the song that no asset records yet.
+    const strayKey = `processed/${song.id}/${jobId}/attempt-1/vocals.wav`;
+    await storage.write(strayKey, Buffer.from('RIFF'));
+
+    const party = await request(server)
+      .post('/parties')
+      .set(auth)
+      .send({ name: `Delete ${suffix}` })
+      .expect(201);
+    const partyId = party.body.party.id as string;
+    const hostToken = party.body.participantToken as string;
+    const guest = await request(server)
+      .post(`/parties/by-code/${party.body.party.roomCode}/join`)
+      .send({ displayName: 'Guest' })
+      .expect(201);
+    const guestAuth = {
+      authorization: `Bearer ${guest.body.participantToken}`,
+    };
+
+    // Not queued in the guest's party: looks missing.
+    const hidden = await request(server)
+      .get(`/songs/${song.id}`)
+      .set(guestAuth)
+      .expect(404);
+    expect(hidden.body.errorCode).toBe('SONG_NOT_FOUND');
+    await request(server)
+      .post(`/parties/${partyId}/queue`)
+      .set('authorization', `Bearer ${hostToken}`)
+      .send({ songId: song.id })
+      .expect(201);
+    await request(server).get(`/songs/${song.id}`).set(guestAuth).expect(200);
+    // Job details are for hosts only.
+    await request(server)
+      .get(`/processing/jobs/${jobId}`)
+      .set(guestAuth)
+      .expect(401);
+
+    const inUse = await request(server)
+      .delete(`/songs/${song.id}`)
+      .set(auth)
+      .expect(409);
+    expect(inUse.body.errorCode).toBe('SONG_IN_USE');
+    await request(server)
+      .delete(`/songs/${song.id}`)
+      .set(guestAuth)
+      .expect(401);
+
+    await request(server)
+      .post(`/parties/${partyId}/close`)
+      .set('authorization', `Bearer ${hostToken}`)
+      .expect(200);
+    const listed = async () =>
+      (
+        (await request(server).get('/songs').set(auth).expect(200)).body
+          .songs as { id: string }[]
+      ).map((item) => item.id);
+    expect(await listed()).toContain(song.id);
+    await request(server).get('/songs').set(guestAuth).expect(401);
+    await request(server).delete(`/songs/${song.id}`).set(auth).expect(204);
+    expect(await listed()).not.toContain(song.id);
+    await request(server).get(`/songs/${song.id}`).set(auth).expect(404);
+    expect(await storage.exists(originalKey)).toBe(false);
+    expect(await storage.exists(strayKey)).toBe(false);
+    expect(await prisma.queueItem.count({ where: { songId: song.id } })).toBe(
+      0,
+    );
   });
 });

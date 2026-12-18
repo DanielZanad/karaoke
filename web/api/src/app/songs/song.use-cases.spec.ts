@@ -260,4 +260,50 @@ describe('SongUseCases', () => {
       nextPageToken: null,
     });
   });
+
+  it('deletes a song with all its files, including unrecorded outputs', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    const kept = (await env.upload(7)).song;
+    const jobId = song.jobs[0].id;
+    const outputs = await env.writeOutputs(jobId);
+    await env.processing.handleWorkerStatus(jobId, {
+      status: 'SUCCEEDED',
+      attempt: 1,
+      outputs,
+    });
+    // A leftover of an earlier attempt that no asset points to.
+    await env.storage.write(
+      `processed/${song.id}/${jobId}/attempt-0/vocals.wav`,
+      wav(8),
+    );
+
+    expect((await env.songs.listSongs()).map((item) => item.id)).toEqual(
+      expect.arrayContaining([song.id, kept.id]),
+    );
+    await env.songs.deleteSong(song.id);
+    expect((await env.songs.listSongs()).map((item) => item.id)).toEqual([
+      kept.id,
+    ]);
+
+    await expect(env.songs.getSong(song.id)).rejects.toMatchObject({
+      code: 'SONG_NOT_FOUND',
+    });
+    expect([...env.storage.files.keys()]).toEqual([
+      kept.audioAssets[0].storageKey,
+    ]);
+    await expect(env.songs.deleteSong(song.id)).rejects.toMatchObject({
+      code: 'SONG_NOT_FOUND',
+    });
+  });
+
+  it('refuses to delete a song queued or playing in an open party', async () => {
+    const env = makeSongs();
+    const { song } = await env.upload();
+    env.repository.inUse.add(song.id);
+    await expect(env.songs.deleteSong(song.id)).rejects.toMatchObject({
+      code: 'SONG_IN_USE',
+    });
+    expect(env.storage.files.size).toBe(1);
+  });
 });

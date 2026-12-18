@@ -319,17 +319,19 @@ The initial vertical slice covers discovery, permission-gated audio acquisition/
 
 ### Routes
 
-| Method | Route | Purpose |
-|---|---|---|
-Auth column: **host** = registered-user access token; **member** = host token or any party participant token (`pt_…`); **worker** = `Bearer $WORKER_CALLBACK_TOKEN`; **signed** = URL from the `/url` route.
+Auth column: **host** = registered-user access token; **member** = host token, or a party participant token (`pt_…`) for a song in that participant's open party queue (other songs answer `404`); **worker** = `Bearer $WORKER_CALLBACK_TOKEN`; **signed** = URL from the `/url` route.
 
 | Method | Route | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/health` | none | Liveness. |
 | `GET` | `/health/ready` | none | PostgreSQL and Redis reachability; `503` when either is down. |
+| `GET` | `/health/workers` | none | Whether the audio and YouTube workers are listening (`online`, seen within 3 min), jobs `inProgress` and `waiting`. `503` only when Redis cannot be read. |
+| `GET` | `/auth/registration` | none | `{open, firstAccount}`: sign-up is open for the first account, or with `ALLOW_REGISTRATION=true`. |
+| `GET` | `/songs` | host | The library, newest first (up to 500). |
+| `DELETE` | `/songs/:songId` | host | Deletes the song, its lyrics, jobs, finished queue entries and files. `409 SONG_IN_USE` while queued or playing in an open party. |
 | `GET` | `/songs/search?q=...&limit=10&pageToken=...` | host | YouTube Data API metadata search (`{results, nextPageToken}`); requires `YOUTUBE_API_KEY`. Does not download media. |
 | `POST` | `/songs/youtube/:videoId/acquisitions` | host | Starts asynchronous acquisition after channel allowlist and `permissionConfirmed: true` checks; records who attested. |
-| `GET` | `/songs/acquisitions/:jobId` | member | Acquisition status and progress. |
+| `GET` | `/songs/acquisitions/:jobId` | host | Acquisition status and progress. |
 | `POST` | `/songs/acquisitions/:jobId/retry` | host | Retries a failed acquisition up to its attempt limit. |
 | `POST` | `/songs/acquisitions/:jobId/status` | worker | Acquisition-worker callback (`youtube-acquisition-status.v1`). |
 | `POST` | `/songs/uploads` | host | Multipart upload. Required: `audio`, `title`, `permissionConfirmed=true`; optional `artist`, `album`, `provider`, `providerId`, `sourceUrl`, `thumbnailUrl`, `durationMs`. Returns `{duplicate, song}`. |
@@ -338,7 +340,7 @@ Auth column: **host** = registered-user access token; **member** = host token or
 | `GET` | `/songs/:songId/assets/:role?expires&signature` | signed | Streams the asset; supports HTTP `Range` (206) for seeking. |
 | `GET` | `/songs/:songId/lyrics` | member | Cached lyrics, fetched from LRCLIB on first read. `SYNCED`, `UNSYNCED`, `NOT_FOUND`. |
 | `POST` | `/songs/:songId/lyrics/refresh` | host | Re-fetch from LRCLIB. |
-| `GET` | `/processing/jobs/:jobId` | member | Processing state and non-sensitive input metadata. |
+| `GET` | `/processing/jobs/:jobId` | host | Processing state and non-sensitive input metadata. |
 | `POST` | `/processing/jobs/:jobId/retry` | host | Re-enqueue a failed job up to its attempt limit. |
 | `POST` | `/processing/jobs/:jobId/status` | worker | Rust-worker callback (`audio-processing-status.v1`). |
 
@@ -392,7 +394,7 @@ Compose starts Postgres and Redis by default, bound to `127.0.0.1`; set `REDIS_P
 
 ```bash
 docker compose --env-file web/api/.env -f infra/compose.yaml --profile app --profile worker up -d --build
-scripts/smoke-audio.sh   # upload a generated tone and wait until the instrumental is playable
+KARAOKE_EMAIL=... KARAOKE_PASSWORD=... scripts/smoke-karaoke.sh   # core flow through the client's /api proxy
 ```
 
 Start offline audio processing after configuring `WORKER_CALLBACK_TOKEN` in `web/api/.env`:
@@ -596,3 +598,13 @@ How it runs:
 - **API.** It reads and validates the file, then in one transaction marks the job `SUCCEEDED` and replaces the song's `VocalTranscript` row. No audio asset is created.
 - **Settings.** `WHISPER_MODEL` (default `small`; `medium` is more accurate and needs about 5 GB of GPU memory) and `WHISPER_LANGUAGE` (empty means detect, or e.g. `en`). The model downloads once into the `whisper_cache` volume.
 - **Lines.** Lines break at sung phrases: a pause, end punctuation, a capitalised new phrase, or a new Whisper segment. Long phrases are split evenly, preferring commas (at most 8 words). One- and two-word fragments join their neighbour. "Thanks for watching"-style hallucinations, low-confidence silent segments and decoding loops are dropped. Tests: `python3 -m unittest workers/audio/test_transcribe.py`.
+
+## Reliability and self-hosted release (README Phase 4)
+
+The operator's guide is [`docs/self-hosting.md`](../../docs/self-hosting.md): install, upgrades, backups, restore and troubleshooting.
+
+- **Authorization.** Participant tokens read only the songs of their own open party's queue (`PartyUseCases.assertCanReadSong`, applied by `MemberAuthGuard`); job status reads are host-only. Sign-up is open only while no account exists unless `ALLOW_REGISTRATION=true` (the first account is created under a PostgreSQL advisory lock, so two first sign-ups cannot both win). `/auth/login` and `/auth/register` are limited to `AUTH_RATE_LIMIT_PER_MINUTE` (10) per client IP with `@nestjs/throttler`; Express trusts `X-Forwarded-For` from loopback and private addresses, and the client's nginx replaces that header with the real peer address. The compose API port binds to `127.0.0.1` (`API_BIND`).
+- **Storage cleanup.** `DELETE /songs/:songId` removes the song and its files. `StorageJanitor` (scheduled by `StorageSweeperService` every `STORAGE_SWEEP_INTERVAL_MS`, first run a minute after start) deletes files under `original/` and `processed/` that no asset references, that no QUEUED/RUNNING attempt may still write (attempt folders), and that are older than `STORAGE_SWEEP_GRACE_MS`. References are read in one repeatable-read snapshot after listing the files, so a job finishing mid-sweep is always covered. It refuses to run when the database references nothing but storage has files (wrong `STORAGE_DIR` or database). Empty folders older than the grace period are pruned (a folder emptied by a sweep goes on the next one).
+- **Lost queues.** Each stream entry is written in a `MULTI` with a marker key (`<stream>:queued:<jobId>:<attempt>`, 30-day TTL). The reconciler re-sends QUEUED jobs whose marker is gone (Redis emptied or replaced), and skips the check while Redis is unreachable. Both workers recreate their consumer group when a read fails with `NOGROUP` instead of failing until restarted.
+- **Visibility.** `/health/workers` from `XINFO GROUPS`/`XINFO CONSUMERS` (workers poll every 5 s and heartbeat at least every minute); the client warns when a waiting song's worker is offline. Each finished or failed job attempt is logged with job, song, error code and whether it will be retried. `LOG_FORMAT=json` switches to Nest's JSON logger.
+- **Verification.** `scripts/smoke-karaoke.sh` runs the core flow (health, sign-in, upload, vocal removal, ranged playback, party, guest, queue, play, ICE config, close, delete) through the `/api` proxy.

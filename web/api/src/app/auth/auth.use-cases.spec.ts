@@ -30,14 +30,29 @@ class InMemoryUsers implements UserRepository {
     this.users.push(user);
     return user;
   }
+  async hasAnyUser() {
+    return this.users.length > 0;
+  }
+  async createFirst(input: {
+    email: string;
+    displayName: string;
+    passwordHash: string;
+  }) {
+    return this.users.length > 0 ? null : this.create(input);
+  }
 }
 
-function makeAuth(now = () => new Date('2026-12-17T00:00:00Z')) {
+function makeAuth(
+  now = () => new Date('2026-12-17T00:00:00Z'),
+  allowRegistration = true,
+) {
   const users = new InMemoryUsers();
   const signer = new HmacAccessTokenSigner(Buffer.alloc(32, 7), 3600, now);
   return {
     users,
-    auth: new AuthUseCases(users, new ScryptPasswordHasher(2 ** 10), signer),
+    auth: new AuthUseCases(users, new ScryptPasswordHasher(2 ** 10), signer, {
+      allowRegistration,
+    }),
   };
 }
 
@@ -107,5 +122,33 @@ describe('AuthUseCases', () => {
     expect(() => new HmacAccessTokenSigner(Buffer.alloc(16), 3600)).toThrow(
       /32 bytes/,
     );
+  });
+
+  it('allows only the first account when registration is not open', async () => {
+    const { auth, users } = makeAuth(undefined, false);
+    await expect(auth.registration()).resolves.toEqual({
+      open: true,
+      firstAccount: true,
+    });
+    await auth.register({
+      email: 'owner@b.co',
+      displayName: 'Owner',
+      password: 'password1',
+    });
+    await expect(auth.registration()).resolves.toEqual({
+      open: false,
+      firstAccount: false,
+    });
+    await expect(
+      auth.register({
+        email: 'guest@b.co',
+        displayName: 'Guest',
+        password: 'password1',
+      }),
+    ).rejects.toMatchObject({ code: 'REGISTRATION_CLOSED' });
+    expect(users.users).toHaveLength(1);
+    await expect(
+      auth.login({ email: 'owner@b.co', password: 'password1' }),
+    ).resolves.toMatchObject({ user: { email: 'owner@b.co' } });
   });
 });

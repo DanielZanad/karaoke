@@ -11,6 +11,11 @@ import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { Redis } from 'ioredis';
 import { PrismaService } from '../database/prisma/prisma.service.js';
+import {
+  readWorkerHealth,
+  WORKER_GROUPS,
+  type WorkerHealth,
+} from './worker-health.js';
 
 async function probe(check: () => Promise<unknown>): Promise<'up' | 'down'> {
   try {
@@ -71,5 +76,28 @@ export class HealthController {
     const ok = database === 'up' && redis === 'up';
     if (!ok) response.status(HttpStatus.SERVICE_UNAVAILABLE);
     return { status: ok ? 'ok' : 'degraded', checks: { database, redis } };
+  }
+
+  /**
+   * Whether the audio and YouTube workers are listening, and their queues.
+   * Separate from readiness: the API serves fine without workers (they start
+   * after it), but songs then wait. 503 only when Redis cannot be read.
+   */
+  @Get('workers')
+  async workers(@Res({ passthrough: true }) response: Response) {
+    try {
+      const [audio, youtube] = await Promise.all([
+        readWorkerHealth(this.redis.client, WORKER_GROUPS.audio),
+        readWorkerHealth(this.redis.client, WORKER_GROUPS.youtube),
+      ]);
+      const workers: Record<keyof typeof WORKER_GROUPS, WorkerHealth> = {
+        audio,
+        youtube,
+      };
+      return { status: 'ok', workers };
+    } catch {
+      response.status(HttpStatus.SERVICE_UNAVAILABLE);
+      return { status: 'unavailable', workers: null };
+    }
   }
 }

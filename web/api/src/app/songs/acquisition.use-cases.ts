@@ -265,9 +265,12 @@ export class AcquisitionUseCases {
     const now = this.clock.now().getTime();
     let dispatched = 0;
     let stalled = 0;
-    for (const context of await this.songs.findUndispatchedYouTubeAcquisitions(
+    for (const context of await this.songs.findWaitingYouTubeAcquisitions(
       new Date(now - this.options.dispatchGraceMs),
     )) {
+      const { job } = context;
+      // Sent before: re-send only if the queue lost it (Redis emptied).
+      if (job.enqueuedAt && (await this.stillQueued(job))) continue;
       await this.dispatch(context);
       dispatched += 1;
     }
@@ -288,6 +291,17 @@ export class AcquisitionUseCases {
       }
     }
     return { dispatched, stalled };
+  }
+
+  /** True when queued, or when the queue cannot be asked right now. */
+  private async stillQueued(
+    job: YouTubeAcquisitionJobRecord,
+  ): Promise<boolean> {
+    try {
+      return await this.queue.isQueued(job.id, job.attempt);
+    } catch {
+      return true;
+    }
   }
 
   private async dispatch(

@@ -46,7 +46,7 @@ services:
     user: "0:0"
     command: ["sh", "-c", "mkdir -p /storage && chown 1000:1000 /storage"]
     volumes:
-      - ../storage:/storage
+      - ${STORAGE_DIR:-../storage}:/storage
 
   migrate:
     profiles: ["app", "worker"]
@@ -89,6 +89,13 @@ services:
       WORKER_CALLBACK_TOKEN: ${WORKER_CALLBACK_TOKEN:-}
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-}
       AUTH_TOKEN_TTL_SECONDS: ${AUTH_TOKEN_TTL_SECONDS:-43200}
+      # Only the first host account can sign up unless this is true.
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      # Removes files no song or running job uses (0 disables).
+      STORAGE_SWEEP_INTERVAL_MS: ${STORAGE_SWEEP_INTERVAL_MS:-21600000}
+      STORAGE_SWEEP_GRACE_MS: ${STORAGE_SWEEP_GRACE_MS:-3600000}
       # Both optional: empty means party links follow the address the host
       # opened the app with, and any local-network origin may connect.
       PUBLIC_CLIENT_URL: ${PUBLIC_CLIENT_URL:-}
@@ -102,10 +109,12 @@ services:
       TURN_URLS: ${TURN_URLS:-}
       TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
       TURN_CREDENTIAL_TTL_SECONDS: ${TURN_CREDENTIAL_TTL_SECONDS:-43200}
+    # Loopback only: browsers and phones reach the API through the client's
+    # nginx (`/api`). API_BIND=0.0.0.0 exposes it on the network.
     ports:
-      - "${API_PORT:-3000}:3000"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-3000}:3000"
     volumes:
-      - ../storage:/app/storage
+      - ${STORAGE_DIR:-../storage}:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -191,7 +200,7 @@ services:
       WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-60000}
     stop_grace_period: 30s
     volumes:
-      - ../storage:/app/storage
+      - ${STORAGE_DIR:-../storage}:/app/storage
     depends_on:
       api:
         condition: service_healthy
@@ -226,7 +235,7 @@ services:
       WORKER_HEARTBEAT_SECONDS: ${WORKER_HEARTBEAT_SECONDS:-60}
     stop_grace_period: 30s
     volumes:
-      - ../storage:/app/storage
+      - ${STORAGE_DIR:-../storage}:/app/storage
       - demucs_cache:/home/worker/.cache/torch
       - whisper_cache:/home/worker/.cache/whisper
     depends_on:

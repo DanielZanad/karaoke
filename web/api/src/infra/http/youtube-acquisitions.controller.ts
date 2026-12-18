@@ -1,4 +1,5 @@
 import {
+  Logger,
   Body,
   Controller,
   Get,
@@ -14,8 +15,8 @@ import type { PublicUser } from '../../app/auth/auth.use-cases.js';
 import type { AcquisitionUseCases } from '../../app/songs/acquisition.use-cases.js';
 import { ACQUISITION_USE_CASES } from '../../app/songs/songs.module-tokens.js';
 import type { YouTubeAcquisitionJobRecord } from '../../app/songs/song.types.js';
-import { CurrentUser, MemberAuthGuard, UserAuthGuard } from './auth.guards.js';
-import { processingJobDto } from './processing.controller.js';
+import { CurrentUser, UserAuthGuard } from './auth.guards.js';
+import { logOutcome, processingJobDto } from './processing.controller.js';
 import { WorkerAuthGuard } from './worker-auth.guard.js';
 import { parseAcquisitionStatus } from './worker-status.parsers.js';
 
@@ -39,6 +40,7 @@ function acquisitionDto(job: YouTubeAcquisitionJobRecord) {
 
 @Controller('songs')
 export class YouTubeAcquisitionsController {
+  private readonly logger = new Logger('YouTubeAcquisitions');
   constructor(
     @Inject(ACQUISITION_USE_CASES)
     private readonly acquisitions: AcquisitionUseCases,
@@ -70,7 +72,7 @@ export class YouTubeAcquisitionsController {
   }
 
   @Get('acquisitions/:jobId')
-  @UseGuards(MemberAuthGuard)
+  @UseGuards(UserAuthGuard)
   async get(@Param('jobId', new ParseUUIDPipe()) jobId: string) {
     const result = await this.acquisitions.get(jobId);
     return { songId: result.song.id, acquisition: acquisitionDto(result.job) };
@@ -92,10 +94,9 @@ export class YouTubeAcquisitionsController {
     @Param('jobId', new ParseUUIDPipe()) jobId: string,
     @Body() body: unknown,
   ) {
-    const result = await this.acquisitions.handleWorkerStatus(
-      jobId,
-      parseAcquisitionStatus(body),
-    );
+    const status = parseAcquisitionStatus(body);
+    const result = await this.acquisitions.handleWorkerStatus(jobId, status);
+    logOutcome(this.logger, 'YouTube acquisition', result.job, status);
     return {
       acquisition: acquisitionDto(result.job),
       processingJob: result.processingJob

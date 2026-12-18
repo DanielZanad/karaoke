@@ -196,4 +196,30 @@ describe('PartyUseCases', () => {
       code: 'PARTY_CLOSED',
     });
   });
+
+  it('lets participants read only songs queued in their own open party', async () => {
+    const t = makeParties();
+    const { session, hostContext } = await t.party();
+    const { context: guest } = await t.guest(session.party.roomCode, 'Ana');
+    const queued = t.repository.addSong();
+    const other = t.repository.addSong();
+    const item = await t.queue.addSong(hostContext, { songId: queued.id });
+    await expect(
+      t.parties.assertCanReadSong(guest, queued.id),
+    ).resolves.toBeUndefined();
+    await expect(
+      t.parties.assertCanReadSong(guest, other.id),
+    ).rejects.toMatchObject({ code: 'SONG_NOT_FOUND' });
+
+    // A removed request stays readable (it may have been on screen) ...
+    await t.queue.removeItem(hostContext, item.id);
+    await expect(
+      t.parties.assertCanReadSong(guest, queued.id),
+    ).resolves.toBeUndefined();
+    // ... until the party closes.
+    await t.parties.closeParty(hostContext);
+    await expect(
+      t.parties.assertCanReadSong(hostContext, queued.id),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
 });

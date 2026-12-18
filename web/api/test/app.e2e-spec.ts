@@ -30,4 +30,19 @@ describe('Health (e2e)', () => {
       .get('/health/ready')
       .expect(200)
       .expect({ status: 'ok', checks: { database: 'up', redis: 'up' } }));
+
+  it('/health/workers (GET) reports both worker groups from Redis', async () => {
+    const { body } = await request(app.getHttpServer())
+      .get('/health/workers')
+      .expect(200);
+    const shape = {
+      online: expect.any(Boolean),
+      consumers: expect.any(Number),
+      inProgress: expect.any(Number),
+    };
+    expect(body).toMatchObject({
+      status: 'ok',
+      workers: { audio: shape, youtube: shape },
+    });
+  });
 });
