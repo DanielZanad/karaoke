@@ -32,7 +32,7 @@ The MVP (roadmap phases 0–5) was built on the `mvp` branch. From now on:
 
 ### Client (`web/client`)
 - **Stack:** React, TypeScript and Vite with plain CSS. Tests run on Vitest. The client is not Prettier-formatted; keep its existing style.
-- **Logic:** keep it in plain, tested modules (such as `lyrics.ts`, `lyrics-editor.ts`, `party/joinUrl.ts`). Components should mostly render.
+- **Logic:** keep it in plain, tested modules (such as `lyrics.ts`, `editor/editor.ts`, `party/joinUrl.ts`). Components should mostly render.
 - **Checks:** `npx tsc --noEmit`, `npm test`, `npx vite build`.
 
 ### Audio worker (`workers/audio`)
@@ -169,7 +169,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | 6.2 Shell and sign-in ✅ | `feature/redesign-shell` | Sidebar (navigation, your parties, live session card, user menu) and its collapsed rail, the routing for the new pages, the Playback Bar, the sign-in / first-account screen, and the Parties page with `GET /parties`. |
 | 6.3 Library and search ✅ | `feature/redesign-library` | The Music Library page: search, filters, results with add → downloading → in library, the preparing card, up next, recently added, the library list with delete, and upload. |
 | 6.4 Song player ✅ | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
-| 6.5 Lyrics editor | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
+| 6.5 Lyrics editor ✅ | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
 | 6.6 Host party stage | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
 | 6.7 Guest flow | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
 | 6.8 States and polish | `feature/redesign-polish` | Skeletons, empty states, error banners, dialogs instead of `window.confirm`. Accessibility: focus, keyboard, contrast, reduced motion. Responsive checks, and removal of the old CSS. |
@@ -199,7 +199,13 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **API change:** "Try again" now works after the last automatic attempt. The limit of 3 applies only to automatic retries.
   - **Left out:** "On the mic", the microphone mix and "Next song" (they belong to a party, stage 6.6), and the GPU name and ETA (the worker doesn't report them).
   - **Old lyrics picker:** `LyricsPicker.tsx` stays for the party page until stage 6.6.
-- Next: 6.5 Lyrics editor.
+- **6.5** done on 2026-12-18. The code is in `web/client/src/editor`; the API did not change.
+  - **Timelines:** the whole song, and a 30 s window that follows the playhead (or the selected line while paused). Dragging moves a line by the distance dragged.
+  - **Lines:** each row has its time, text and actions, and says which earlier line it is out of order with. Tab stays within the selected line; the arrow keys change lines.
+  - **Versions:** save as the next number with a note, open an old version, or restore it.
+  - **Unsaved changes:** the header counts them. Leaving through a button or any link in the app now asks in a dialog (the sidebar used to discard them silently). The browser's Back button doesn't ask yet: that needs react-router's data router.
+  - **Kept, though not in the design:** the choice of what to listen to (full song, instrumental, vocals). Skips stay at 3 s, where the design shows 5 s.
+- Next: 6.6 Host party stage.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.
