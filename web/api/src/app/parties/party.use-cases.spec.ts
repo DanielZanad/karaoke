@@ -108,6 +108,20 @@ describe('PartyUseCases', () => {
     });
   });
 
+  it('shows who hosts and how many guests are in before joining', async () => {
+    const t = makeParties();
+    const { session } = await t.party();
+    const { roomCode } = session.party;
+    await t.guest(roomCode, 'Bia');
+    const left = await t.guest(roomCode, 'Leo');
+    await t.parties.leaveParty(left.context);
+    expect(await t.parties.previewParty(roomCode)).toMatchObject({
+      hostName: 'Host',
+      guestCount: 1,
+      participantCount: 2,
+    });
+  });
+
   it('rejects unknown codes, closed parties and full parties', async () => {
     const t = makeParties({ maxParticipants: 2 });
     const { session, hostContext } = await t.party();

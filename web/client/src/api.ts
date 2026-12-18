@@ -89,6 +89,15 @@ export interface HostParty extends PartyInfo {
   playedCount: number;
 }
 
+export interface PartyPreview {
+  party: PartyInfo;
+  hostName: string;
+  guestCount: number;
+}
+
+/** A song as the queue shows it, and as guests can pick it. */
+export type PartySong = QueueItem['song'];
+
 export interface Participant {
   id: string;
   displayName: string;
@@ -415,8 +424,9 @@ export class ApiClient {
     });
   }
 
+  /** What a party's code shows before joining. */
   previewParty(roomCode: string) {
-    return this.request<{ party: PartyInfo; participantCount: number }>(
+    return this.request<PartyPreview>(
       `/parties/by-code/${encodeURIComponent(roomCode)}`,
     );
   }
@@ -426,6 +436,16 @@ export class ApiClient {
       method: 'POST',
       body: JSON.stringify({ displayName }),
     });
+  }
+
+  /** The whole party. Also answers after it closed. */
+  partySnapshot(partyId: string) {
+    return this.request<PartySnapshot>(`/parties/${encodeURIComponent(partyId)}`);
+  }
+
+  /** Songs a guest can queue: ready ones and ones being prepared, newest first. */
+  partySongs(partyId: string) {
+    return this.request<{ songs: PartySong[] }>(`/parties/${encodeURIComponent(partyId)}/songs`).then((body) => body.songs);
   }
 
   leaveParty(partyId: string) {

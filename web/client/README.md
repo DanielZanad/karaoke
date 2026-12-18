@@ -35,15 +35,22 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
   host visits other pages.
 - **TV stage** (`/party/<id>/stage`): the singer, large lyrics, the join code and who is next, in full
   screen. Space plays and pauses, F toggles full screen, Esc goes back.
-- **Guest** (`/join/<code>`), on phones: join by name, see what is playing, and use the phone as
-  a wireless microphone (enable, mute, choose a device, check level and connection). `/join` asks
-  for the code.
+- **Guest** (`/join` and `/join/<code>`), on phones. The code is in `src/guest`:
+  - joining with the code (typed, from the link, or scanned with the camera) and a name;
+  - allowing the microphone, with the steps to unblock it when the browser refuses;
+  - the microphone: mute, level, latency, the guest's song and the line to sing, who is next, and a
+    warning with **Retry** when the connection drops. The menu at the top chooses another microphone
+    or turns it off;
+  - picking songs from the host's library, within the party's limit;
+  - the end of the party.
+
+  The scanner uses the browser's own QR reader, or `jsqr` (loaded only then) where there is none.
 
 ```bash
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing, player, library and search, song page, lyrics editor, party stage and queue, shell wording, socket URLs, design-system helpers
+npm test               # lyric timing, player, library and search, song page, lyrics editor, party stage and queue, guest screens, shell wording, socket URLs, design-system helpers
 npm run build
 ```
 
@@ -69,9 +76,8 @@ The redesign (roadmap Phase 6 in the root `CLAUDE.md`) builds on `src/ui`, the c
   export from the design file (`src/dev/design/*.webp`). The gallery is left out of production
   builds.
 
-The screens that predate the redesign keep their styles in `src/styles.css`, inside a `legacy`
-cascade layer, so the new components always take precedence and the old screens look exactly as
-before. Each redesign stage moves its screens to `src/ui`; the last stage deletes `styles.css`.
+Every screen now uses `src/ui`. `src/styles.css` only holds the old element styles, inside a `legacy`
+cascade layer so the new components always take precedence; stage 6.8 deletes it.
 
 ## How the microphones work
 
@@ -82,7 +88,8 @@ before. Each redesign stage moves its screens to `src/ui`; the last stage delete
 - The host must tap **Start party audio**, because browsers only start audio after a user
   gesture. Only one tab per party can be the mixer; opening another and pressing the button moves
   the role (and the guests) to it.
-- `src/rtc/guest-microphone.ts` reconnects on its own: it retries with backoff when ICE fails or
+- `src/rtc/guest-microphone.ts` tells the guest as soon as the connection drops, and reconnects on
+  its own: it retries with backoff when ICE fails or
   stays disconnected, renegotiates after a socket reconnect or a mixer change, and reacquires the
   mic after the phone wakes. It also keeps the screen awake with the Wake Lock API where
   supported.
@@ -95,7 +102,7 @@ before. Each redesign stage moves its screens to `src/ui`; the last stage delete
 None of this can be automated; run it with the PC and at least two phones on the same Wi-Fi:
 
 1. The host opens the party, taps **Start party audio** and plays a song through the PC speakers.
-2. Each phone scans the QR code, accepts the certificate, joins and taps **Enable microphone**.
+2. Each phone scans the QR code, accepts the certificate, joins and taps **Turn on my mic**.
    The host shows each guest as **live** with a moving level meter.
 3. Sing on two phones at once: both voices are heard over the music, and the per-guest volume,
    mute and the Voices fader (under **Mixer**) each work.
@@ -106,4 +113,5 @@ None of this can be automated; run it with the PC and at least two phones on the
 6. Lock a phone for 30 s, then unlock: the mic recovers by itself, or the page says why.
 7. Turn the phone's Wi-Fi off and on: it reconnects. Reload the host tab and start the audio
    again: the guests reconnect and host mutes still apply.
-8. Repeat on iOS Safari and Android Chrome, and from mobile data with TURN configured.
+8. On `/join`, tap **Scan QR code instead** and scan the code on the TV, on an iPhone too.
+9. Repeat on iOS Safari and Android Chrome, and from mobile data with TURN configured.

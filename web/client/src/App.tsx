@@ -1,10 +1,9 @@
-import { LogIn } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import { ApiClient, type Session } from './api';
 import { SignInPage } from './auth/SignInPage';
 import { EditorPage } from './editor/EditorPage';
-import { GuestPartyPage } from './party/GuestParty';
+import { GuestPage } from './guest/GuestPage';
 import { PartyProvider } from './party/PartyContext';
 import { PartiesPage } from './parties/PartiesPage';
 import { LibraryPage } from './library/LibraryPage';
@@ -14,9 +13,6 @@ import { legacyRedirect } from './shell/nav';
 import { SongPage } from './song/SongPage';
 import { HostStagePage } from './stage/HostStagePage';
 import { TvStage } from './stage/TvStage';
-import { Button, CodeField } from './ui';
-import { PARTY_CODE_LENGTH } from './ui/logic';
-import './App.css';
 
 // The design-system gallery (`/dev/ui`) exists only in development: in production
 // `import.meta.env.DEV` is false, so the import below is dropped from the bundle.
@@ -77,8 +73,8 @@ function Root() {
           }
         />
       )}
-      <Route path="/join" element={<JoinWithCode />} />
-      <Route path="/join/:code" element={<GuestRoute />} />
+      <Route path="/join" element={<GuestPage />} />
+      <Route path="/join/:code" element={<GuestPage />} />
       <Route
         path="*"
         element={
@@ -131,45 +127,4 @@ function PartyRoute({ api }: { api: ApiClient }) {
 function StageRoute() {
   const { partyId = '' } = useParams();
   return <TvStage key={partyId} partyId={partyId} />;
-}
-
-/** Guests on their phones, with the old look until stage 6.7. */
-function GuestRoute() {
-  const { code = '' } = useParams();
-  const navigate = useNavigate();
-  if (!/^[A-Za-z0-9]{4,12}$/.test(code)) return <Navigate to="/join" replace />;
-  return (
-    <div className="app">
-      <header className="topbar">
-        <button className="brand" onClick={() => navigate('/')}>
-          Karaoke
-        </button>
-      </header>
-      <GuestPartyPage roomCode={code} />
-    </div>
-  );
-}
-
-/** `/join` without a code: type the code the host shows (stage 6.7 designs this fully). */
-function JoinWithCode() {
-  const [code, setCode] = useState('');
-  const navigate = useNavigate();
-  const complete = code.length === PARTY_CODE_LENGTH;
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (complete) navigate(`/join/${code}`);
-  };
-  return (
-    <main className="k-root k-join">
-      <form className="k-join__card" onSubmit={submit}>
-        <p className="k-micro k-join__kicker">Join a party</p>
-        <h1 className="k-title">Enter the party code</h1>
-        <p className="k-join__sub">It’s on the host’s screen, under the QR code.</p>
-        <CodeField label="Party code" value={code} onValueChange={setCode} autoFocus />
-        <Button type="submit" tone="primary" icon={LogIn} block disabled={!complete}>
-          Join
-        </Button>
-      </form>
-    </main>
-  );
 }

@@ -1,4 +1,5 @@
 import type { Socket } from 'socket.io-client';
+import { roundTripMs } from './meters';
 import { ask, newSessionId, type MicConnection, type MicSnapshot, type MicState, type RtcSignal } from '../party/socket';
 
 export type MicPermission = 'unknown' | 'granted' | 'denied' | 'unsupported' | 'insecure';
@@ -13,7 +14,13 @@ export interface GuestMicStatus {
   deviceId: string | null;
   devices: Array<{ deviceId: string; label: string }>;
   error: string | null;
+  /** The connection was lost, or could not be made, and is being tried again. */
+  reconnecting: boolean;
+  /** Network round trip to the host's computer. Null until it is measured. */
+  latencyMs: number | null;
 }
+
+const LATENCY_POLL_MS = 2_000;
 
 /**
  * Voice processing for singing into a phone near loud speakers: echo
@@ -55,6 +62,8 @@ export class GuestMicrophone {
   private readonly listeners = new Set<(status: GuestMicStatus) => void>();
   private analyser: AnalyserNode | null = null;
   private meterContext: AudioContext | null = null;
+  private samples = new Float32Array(0);
+  private latencyTimer: number | undefined;
 
   status: GuestMicStatus = {
     permission:
@@ -71,6 +80,8 @@ export class GuestMicrophone {
     deviceId: null,
     devices: [],
     error: null,
+    reconnecting: false,
+    latencyMs: null,
   };
 
   constructor(
@@ -137,7 +148,7 @@ export class GuestMicrophone {
     void this.meterContext?.close().catch(() => undefined);
     this.meterContext = null;
     this.analyser = null;
-    this.update({ enabled: false, muted: false, connection: 'IDLE' });
+    this.update({ enabled: false, muted: false, connection: 'IDLE', reconnecting: false });
     void this.report();
   }
 
@@ -166,14 +177,21 @@ export class GuestMicrophone {
     }
   }
 
-  /** Input level 0..1 for a meter. */
-  level(): number {
+  /** Tries the connection to the host again now, instead of after the waiting time. */
+  retry(): void {
+    if (!this.status.enabled) return;
+    this.retryDelay = 2_000;
+    void this.negotiate();
+  }
+
+  /** Input level as RMS (0 is silence, 1 full scale). */
+  rms(): number {
     if (!this.analyser) return 0;
-    const data = new Float32Array(this.analyser.fftSize);
-    this.analyser.getFloatTimeDomainData(data);
+    if (this.samples.length !== this.analyser.fftSize) this.samples = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(this.samples);
     let sum = 0;
-    for (const sample of data) sum += sample * sample;
-    return Math.min(1, Math.sqrt(sum / data.length) * 4);
+    for (const sample of this.samples) sum += sample * sample;
+    return Math.sqrt(sum / this.samples.length);
   }
 
   destroy(): void {
@@ -228,7 +246,9 @@ export class GuestMicrophone {
     if (!this.status.enabled) return;
     if (available) void this.negotiate();
     else {
+      window.clearTimeout(this.retryTimer);
       this.closePeer();
+      this.update({ reconnecting: false });
       this.setConnection('CONNECTING');
     }
   }
@@ -289,7 +309,9 @@ export class GuestMicrophone {
     switch (pc.connectionState) {
       case 'connected':
         this.retryDelay = 2_000;
+        this.update({ reconnecting: false });
         this.setConnection('CONNECTED');
+        this.watchLatency(pc);
         break;
       case 'failed':
         this.setConnection('FAILED');
@@ -297,6 +319,8 @@ export class GuestMicrophone {
         break;
       case 'disconnected':
         // Often transient (Wi-Fi roaming); give ICE a moment to recover.
+        // Nobody hears the guest meanwhile, so say so at once.
+        this.update({ reconnecting: true });
         this.disconnectTimer = window.setTimeout(() => {
           if (this.pc === pc && pc.connectionState !== 'connected') this.scheduleRetry(0);
         }, 5_000);
@@ -309,12 +333,25 @@ export class GuestMicrophone {
   private scheduleRetry(delay = this.retryDelay): void {
     if (!this.status.enabled) return;
     window.clearTimeout(this.retryTimer);
+    this.update({ reconnecting: true });
     this.retryTimer = window.setTimeout(() => void this.negotiate(), delay);
     this.retryDelay = Math.min(30_000, this.retryDelay * 2);
   }
 
+  private watchLatency(pc: RTCPeerConnection): void {
+    window.clearInterval(this.latencyTimer);
+    const read = async () => {
+      const latencyMs = await pc.getStats().then(roundTripMs, () => null);
+      if (this.pc === pc && latencyMs !== this.status.latencyMs) this.update({ latencyMs });
+    };
+    void read();
+    this.latencyTimer = window.setInterval(() => void read(), LATENCY_POLL_MS);
+  }
+
   private closePeer(): void {
     window.clearTimeout(this.disconnectTimer);
+    window.clearInterval(this.latencyTimer);
+    if (this.status.latencyMs !== null) this.update({ latencyMs: null });
     this.pc?.close();
     this.pc = null;
     this.sessionId = null;

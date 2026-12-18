@@ -1,8 +1,7 @@
 /*
- * Styles of the screens that predate the redesign (roadmap Phase 6). They sit
- * in the `legacy` cascade layer, so the new components in src/ui (unlayered)
- * always win over these element selectors. Each redesign stage removes the
- * rules its screens no longer use; stage 6.8 deletes this file.
+ * Element styles from before the redesign (roadmap Phase 6). Every screen is in
+ * the new design now; these stay only until stage 6.8 checks that nothing
+ * leans on them. They sit in the `legacy` cascade layer, so src/ui always wins.
  */
 @layer legacy {
 :root {
@@ -34,49 +33,4 @@ input:not([type='checkbox']):not([type='range']) {
 label { display: grid; gap: 0.35rem; color: var(--legacy-muted); font-size: 0.9rem; }
 h1 { margin: 0 0 0.5rem; font-size: 1.6rem; }
 h2 { font-size: 1.15rem; }
-.app { min-height: 100vh; display: flex; flex-direction: column; }
-.topbar { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1.25rem; border-bottom: 1px solid var(--legacy-line); }
-.brand { background: none; border: none; font-weight: 700; font-size: 1.1rem; color: var(--legacy-accent); padding: 0; }
-.panel { width: min(720px, 100% - 2rem); margin: 2rem auto; display: grid; gap: 2rem; }
-.panel.narrow { width: min(420px, 100% - 2rem); gap: 1rem; }
-.stack { display: grid; gap: 1rem; }
-.row { display: flex; gap: 0.75rem; align-items: end; }
-.row > label { flex: 1; }
-.muted { color: var(--legacy-muted); }
-.small { font-size: 0.85rem; }
-.error { color: var(--legacy-danger); margin: 0; }
-@media (max-width: 600px) { .row { flex-direction: column; align-items: stretch; } }
-
-/* --- party ------------------------------------------------------------ */
-select {
-  font: inherit; color: inherit; background: #0c0e12; border: 1px solid var(--legacy-line);
-  border-radius: 8px; padding: 0.5rem 0.6rem; min-width: 0; flex: 1;
-}
-button.danger { border-color: var(--legacy-danger); color: var(--legacy-danger); }
-button.big { padding: 0.9rem 1.4rem; font-size: 1.1rem; }
-.badge {
-  display: inline-block; margin-left: 0.4rem; padding: 0.1rem 0.45rem; border-radius: 999px;
-  font-size: 0.75rem; border: 1px solid var(--legacy-line); color: var(--legacy-muted); vertical-align: middle;
-}
-.badge.ok { border-color: #3ecf8e; color: #3ecf8e; }
-.badge.warn { border-color: var(--legacy-danger); color: var(--legacy-danger); }
-.code { letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
-.card { background: var(--legacy-panel); border: 1px solid var(--legacy-line); border-radius: 12px; padding: 1rem 1.2rem; display: grid; gap: 0.6rem; }
-.card h2 { margin: 0; }
-.meter {
-  display: inline-block; width: 6rem; height: 0.5rem; border-radius: 999px;
-  background: #0c0e12; border: 1px solid var(--legacy-line); overflow: hidden;
-}
-.meter > span {
-  display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0);
-  background: linear-gradient(90deg, #3ecf8e 0%, #3ecf8e 65%, var(--legacy-accent) 85%, var(--legacy-danger) 100%);
-}
-.guest { gap: 1rem; }
-.guest header h1 { margin: 0; }
-.guest .now { font-size: 1.3rem; font-weight: 600; margin: 0; }
-.mic-panel { justify-items: stretch; }
-.mic-panel .meter { width: 100%; height: 0.75rem; }
-.mic-panel .status { font-weight: 600; margin: 0; }
-.mic-panel .status.ok { color: #3ecf8e; }
-.tips { margin: 0; padding-left: 1.1rem; }
 }

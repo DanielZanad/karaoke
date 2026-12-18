@@ -125,17 +125,22 @@ export class PartyUseCases {
     );
   }
 
-  /** Public information shown before joining (no participant data). */
+  /** What anyone with the code sees before joining: the host's name and how many guests are in. */
   async previewParty(rawRoomCode: string): Promise<{
     party: PartyRecord;
+    hostName: string;
     participantCount: number;
+    guestCount: number;
     joinUrl: string | null;
   }> {
     const party = await this.findByRoomCode(rawRoomCode);
     const participants = await this.parties.listParticipants(party.id);
+    const present = participants.filter((p) => p.status !== 'LEFT');
     return {
       party,
-      participantCount: participants.filter((p) => p.status !== 'LEFT').length,
+      hostName: participants.find((p) => p.role === 'HOST')?.displayName ?? '',
+      participantCount: present.length,
+      guestCount: present.filter((p) => p.role === 'GUEST').length,
       joinUrl: this.joinUrl(party.roomCode),
     };
   }

@@ -53,6 +53,13 @@ export class InMemoryPartyRepository implements PartyRepository {
     return record;
   }
 
+  async listSingableSongs(limit: number): Promise<QueueSongSummary[]> {
+    return [...this.songs.values()]
+      .filter((song) => song.playable || song.processing)
+      .reverse()
+      .slice(0, limit);
+  }
+
   async listHostParties(
     hostUserId: string,
     limit: number,

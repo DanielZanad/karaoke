@@ -96,6 +96,8 @@ export interface PartyStore {
 }
 
 export interface PartyRepository extends PartyStore {
+  /** Songs that can be sung now or are being prepared, newest first. */
+  listSingableSongs(limit: number): Promise<QueueSongSummary[]>;
   /** The host's most recent parties, newest first. */
   listHostParties(hostUserId: string, limit: number): Promise<PartySummary[]>;
   /**

@@ -4,7 +4,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../shared/application.errors.js';
-import { makeParties } from './party.test-support.js';
+import { host, makeParties } from './party.test-support.js';
 
 async function setup(settings: Record<string, unknown> = {}) {
   const t = makeParties();
@@ -45,6 +45,28 @@ describe('QueueUseCases', () => {
       t.session.party.id,
       expect.objectContaining({ type: 'queue:song-added', item: second }),
     );
+  });
+
+  it('offers guests the songs that can be sung or are being prepared', async () => {
+    const t = await setup();
+    t.repository.addSong({ title: 'Ready' });
+    t.repository.addSong({ title: 'Failed', playable: false });
+    t.repository.addSong({
+      title: 'Preparing',
+      playable: false,
+      processing: true,
+    });
+    const titles = (await t.queue.listSongs(t.guest)).map((s) => s.title);
+    expect(titles).toEqual(['Preparing', 'Ready']);
+
+    await t.parties.closeParty(t.hostContext);
+    const closed = await t.parties.authenticateParticipant(
+      (await t.parties.resumeHostSession(host.id, t.session.party.id))
+        .participantToken,
+    );
+    await expect(t.queue.listSongs(closed)).rejects.toMatchObject({
+      code: 'PARTY_CLOSED',
+    });
   });
 
   it('rejects invalid songs and singers', async () => {

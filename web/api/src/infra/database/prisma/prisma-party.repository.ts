@@ -347,6 +347,25 @@ export class PrismaPartyRepository
     super(prisma);
   }
 
+  async listSingableSongs(limit: number): Promise<QueueSongSummary[]> {
+    const active = {
+      status: { in: ['QUEUED' as const, 'RUNNING' as const] },
+    };
+    const rows = await this.prisma.song.findMany({
+      where: {
+        OR: [
+          { audioAssets: { some: { role: 'INSTRUMENTAL', status: 'READY' } } },
+          { jobs: { some: active } },
+          { acquisitions: { some: active } },
+        ],
+      },
+      select: songSelect,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: limit,
+    });
+    return rows.map(toSong);
+  }
+
   async listHostParties(
     hostUserId: string,
     limit: number,
