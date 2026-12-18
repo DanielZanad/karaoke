@@ -1,11 +1,12 @@
 import { ArrowLeft, FastForward, Headphones, PencilLine, Play, Redo2, Rewind, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ApiError, type ApiClient, type LyricsVersionSummary, type Song } from '../api';
+import { ApiError, isMissing, type ApiClient, type LyricsVersionSummary, type Song } from '../api';
 import { usePlayerState } from '../audio/usePlayer';
 import { useShellLibrary } from '../library/useLibrary';
 import { count } from '../shell/format';
-import { Button, Chip, Dialog, IconButton, PlayButton, StatusBadge } from '../ui';
+import { Button, Chip, Dialog, ErrorBanner, IconButton, Loading, PageProblem, PlayButton, Skeleton, StatusBadge } from '../ui';
+import { usePageTitle } from '../ui/usePageTitle';
 import {
   createEditor,
   editorLinesFrom,
@@ -99,9 +100,12 @@ export function EditorPage({ api, songId }: { api: ApiClient; songId: string }) 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  // Bumped to load again after a failure.
+  const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   /** What waits for an answer about the unsaved changes. */
-  const [pending, setPending] = useState<{ title: string; confirm: string; run: () => void } | null>(null);
+  const [pending, setPending] = useState<{ title: string; confirm: string; run: () => void; stay?: () => void } | null>(null);
 
   const { lines, selected } = editor;
   const changes = useMemo(() => unsavedChanges(saved, lines), [saved, lines]);
@@ -151,17 +155,21 @@ export function EditorPage({ api, songId }: { api: ApiClient; songId: string }) 
         setActiveId(list.activeVersionId);
         setSong(nextSong);
       },
-      (caught: unknown) => !cancelled && handle(caught),
+      (caught: unknown) => {
+        if (cancelled) return;
+        setMissing(isMissing(caught));
+        handle(caught);
+      },
     );
     return () => {
       cancelled = true;
     };
-  }, [api, songId, handle, loadInto]);
+  }, [api, songId, handle, loadInto, attempt]);
 
   /** Runs now, or after the host agrees to lose the unsaved changes. */
   const discarding = (title: string, confirm: string, run: () => void) => (changes > 0 ? setPending({ title, confirm, run }) : run());
-  const leave = (href: string) => discarding('Leave without saving?', 'Discard and leave', () => navigate(href));
-  useLeaveGuard(changes > 0, leave);
+  useLeaveGuard(changes > 0, (leave, stay) => setPending({ title: 'Leave without saving?', confirm: 'Discard and leave', run: leave, stay }));
+  usePageTitle(song ? `Lyrics timing: ${song.title}` : null);
 
   const playFrom = useCallback(
     (ms: number) => {
@@ -294,12 +302,20 @@ export function EditorPage({ api, songId }: { api: ApiClient; songId: string }) 
     return (
       <div className="k-page k-editor">
         {error ? (
-          <>
-            <p className="k-editor__error" role="alert">{error}</p>
-            <p><Button onClick={() => navigate('/')}>Back to the library</Button></p>
-          </>
+          <PageProblem
+            title={missing ? 'This song isn’t here' : 'The lyrics could not be loaded'}
+            text={missing ? 'It may have been deleted, or the link is wrong.' : error}
+            onRetry={missing ? undefined : () => { setError(null); setAttempt((count) => count + 1); }}
+          >
+            <Button onClick={() => navigate('/')}>Back to the library</Button>
+          </PageProblem>
         ) : (
-          <p className="k-editor__sub">Loading the lyrics…</p>
+          <Loading label="Loading the lyrics…" page className="k-editor__loading">
+            <Skeleton width={160} height={10} />
+            <Skeleton width={240} height={30} />
+            <Skeleton height={170} radius={16} soft />
+            <Skeleton height="100%" radius={16} soft style={{ flex: 1, minHeight: 280 }} />
+          </Loading>
         )}
       </div>
     );
@@ -328,9 +344,9 @@ export function EditorPage({ api, songId }: { api: ApiClient; songId: string }) 
         </div>
         <IconButton tone="secondary" icon={Undo2} label="Undo" title="Undo (Ctrl+Z)" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
         <IconButton tone="secondary" icon={Redo2} label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
-        <Button tone="ghost" icon={ArrowLeft} onClick={() => leave(songPath)}>Back to the song</Button>
+        <Button tone="ghost" icon={ArrowLeft} onClick={() => navigate(songPath)}>Back to the song</Button>
       </header>
-      {error && <p className="k-editor__error" role="alert">{error}</p>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
 
       <Transport audio={audio} line={{ number: selected + 1, timed: lines[selected].timestampMs !== null }} onPlayLine={() => playFrom(lines[selected].timestampMs as number)} />
       <Timelines player={player} lines={lines} problems={problems} selected={selected} onSelect={actions.select} onMove={actions.setTime} />
@@ -371,7 +387,10 @@ export function EditorPage({ api, songId }: { api: ApiClient; songId: string }) 
           setPending(null);
           pending?.run();
         }}
-        onCancel={() => setPending(null)}
+        onCancel={() => {
+          pending?.stay?.();
+          setPending(null);
+        }}
       >
         {count(changes, 'unsaved change')} to the lyrics will be lost.
       </Dialog>

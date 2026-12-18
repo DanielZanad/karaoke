@@ -4,10 +4,12 @@ import { useLocation, useNavigate } from 'react-router';
 import type { ApiClient, PartySnapshot } from '../api';
 import { useJoinLink } from '../party/joinUrl';
 import { useParty, type OpenParty } from '../party/PartyContext';
+import { useCopyLink } from '../party/useCopyLink';
 import { count, spacedCode, stopwatch, timeOfDay } from '../shell/format';
-import { Avatar, Button, Dialog, IconButton, StatusBadge } from '../ui';
+import { Avatar, Button, Dialog, IconButton, Loading, PageProblem, Skeleton, StatusBadge } from '../ui';
 import { useDismiss } from '../ui/useDismiss';
-import { JoinCard, useCopied } from './JoinCard';
+import { usePageTitle } from '../ui/usePageTitle';
+import { JoinCard } from './JoinCard';
 import { Microphones } from './Microphones';
 import { leaveStageFullscreen } from './openStage';
 import { QueuePanel } from './QueuePanel';
@@ -29,7 +31,7 @@ function Running({ since }: { since: string }) {
 
 function SessionMenu({ party, onRules }: { party: PartySnapshot['party']; onRules: () => void }) {
   const [open, setOpen] = useState(false);
-  const [copied, copy] = useCopied();
+  const { copied, copy, dialog } = useCopyLink();
   const link = useJoinLink(party.roomCode, party.joinUrl);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(root, open, () => setOpen(false));
@@ -44,6 +46,7 @@ function SessionMenu({ party, onRules }: { party: PartySnapshot['party']; onRule
           <Button tone="ghost" icon={SlidersHorizontal} block onClick={() => { setOpen(false); onRules(); }}>Party rules…</Button>
         </div>
       )}
+      {dialog}
     </div>
   );
 }
@@ -157,16 +160,23 @@ export function HostStagePage({ api, partyId }: { api: ApiClient; partyId: strin
   // Coming back from the TV stage with the browser's Back button.
   useEffect(leaveStageFullscreen, []);
   const party = open?.partyId === partyId ? open : null;
+  usePageTitle(party?.snapshot?.party.name);
   if (party?.snapshot && party.socket && !party.error) return <Room api={api} party={party} snapshot={party.snapshot} />;
   return (
     <div className="k-page k-host">
       {party?.error ? (
-        <>
-          <p className="k-host__error" role="alert">{party.error}</p>
-          <p><Button onClick={() => navigate('/parties')}>Back to the parties</Button></p>
-        </>
+        <PageProblem title="The party can’t be shown" text={party.error}>
+          <Button tone="primary" onClick={() => navigate('/parties')}>Back to the parties</Button>
+        </PageProblem>
       ) : (
-        <p className="k-host__muted">Connecting to the party…</p>
+        <Loading label="Connecting to the party…" page className="k-host__loading">
+          <Skeleton width={150} height={18} />
+          <Skeleton width={320} height={34} />
+          <div className="k-host__columns">
+            <Skeleton height={460} radius={16} soft />
+            <Skeleton height={460} radius={16} soft />
+          </div>
+        </Loading>
       )}
     </div>
   );

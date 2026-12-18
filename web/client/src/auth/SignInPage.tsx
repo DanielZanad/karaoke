@@ -2,6 +2,7 @@ import { ArrowRight, AudioWaveform, CircleAlert, Info, LockKeyhole, LogIn, Mail,
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, type ApiClient, type Session } from '../api';
 import { Button, StatusBadge, TextField } from '../ui';
+import { usePageTitle } from '../ui/usePageTitle';
 import { signInError } from './sign-in';
 import './SignInPage.css';
 
@@ -10,6 +11,7 @@ type Mode = 'login' | 'register';
 /** Sign in, or create the server's first (host) account on a fresh install. */
 export function SignInPage({ api, onSession }: { api: ApiClient; onSession: (session: Session) => void }) {
   const [mode, setMode] = useState<Mode>('login');
+  usePageTitle(mode === 'login' ? 'Sign in' : 'Create account');
   const [error, setError] = useState<{ field: 'password' | null; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // Unknown until the API answers; sign-in works either way.

@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import type { PartySnapshot } from '../api';
 import { usePartySocket } from '../party/usePartySocket';
 import { normalizeCode, PARTY_CODE_LENGTH } from '../ui/logic';
+import { usePageTitle } from '../ui/usePageTitle';
 import { AppBar } from './Brand';
 import { EndedScreen } from './EndedScreen';
 import { GuestRoom } from './GuestRoom';
@@ -25,6 +26,7 @@ function Guest({ code }: { code: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const connection = usePartySocket(session?.token ?? null);
   const { fatal, snapshot } = connection;
+  usePageTitle(session ? snapshot?.party.name : ended ? 'Party ended' : 'Join a party');
 
   useEffect(() => {
     if (!fatal || !session) return;

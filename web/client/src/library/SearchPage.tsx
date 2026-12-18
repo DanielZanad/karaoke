@@ -4,7 +4,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError, type ApiClient, type Song, type SongSearchCandidate } from '../api';
 import { useParty } from '../party/PartyContext';
 import { count } from '../shell/format';
-import { Artwork, Button, Chip, Dialog, SearchField, StatusBadge, VideoThumbnail } from '../ui';
+import { Artwork, Button, Chip, Dialog, ErrorBanner, Loading, SearchField, SkeletonRows, StatusBadge, VideoThumbnail } from '../ui';
+import { usePageTitle } from '../ui/usePageTitle';
 import { useWorkersHealth } from '../workers';
 import { preparingSong, songClock, songGroup } from './library';
 import { PreparingPanel } from './PreparingPanel';
@@ -85,6 +86,7 @@ export function SearchPage({ api }: { api: ApiClient }) {
   const [params, setParams] = useSearchParams();
   const query = (params.get('q') ?? '').trim();
   const [text, setText] = useState(query);
+  usePageTitle(query ? `“${query}” on YouTube` : 'Search YouTube');
   const [found, setFound] = useState<(SearchResults & { query: string }) | null>(null);
   const [searching, setSearching] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -223,8 +225,10 @@ export function SearchPage({ api }: { api: ApiClient }) {
               </h1>
               <p className="k-search-page__sub">Pick a video. We download it, remove the vocals and find synced lyrics.</p>
             </div>
-            {(error ?? libraryError) && <p className="k-library__error" role="alert">{error ?? libraryError}</p>}
-            {searching && !found && <p className="k-library__muted" role="status">Searching YouTube…</p>}
+            {(error ?? libraryError) && (
+              <ErrorBanner onRetry={error ? (query.length >= MIN_QUERY && text.trim() === query ? () => setAttempt((value) => value + 1) : undefined) : refresh}>{error ?? libraryError}</ErrorBanner>
+            )}
+            {searching && !found && <Loading label="Searching YouTube…"><SkeletonRows art={120} artHeight={68} end={88} /></Loading>}
             {found && results.length === 0 && <p className="k-library__muted" role="status">No videos found. Try the artist and the title together.</p>}
             {noneAllowed && (
               <p className="k-library__muted">

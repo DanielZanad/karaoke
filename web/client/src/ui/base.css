@@ -1,0 +1,13 @@
+/*
+ * The few element styles every screen starts from. They sit in a cascade layer,
+ * so any component's own rule wins without having to outrank them.
+ */
+@layer base {
+  :root { color-scheme: dark; font-family: var(--font-ui); color: var(--text); background: var(--bg); }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+}

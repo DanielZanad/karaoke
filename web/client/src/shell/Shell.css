@@ -15,6 +15,9 @@
   min-height: 0;
   background: radial-gradient(140% 70% at 35% 0%, #1ed76017, #1ed76000), var(--bg);
 }
+.k-skip { position: fixed; top: 12px; left: 12px; z-index: 100; padding: 10px 16px; border-radius: var(--radius-md); background: var(--green); color: var(--on-green); font: 700 14px/1.2 var(--font-ui); text-decoration: none; }
+.k-skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+.k-shell__content:focus { outline: none; }
 /* Pages scroll here; the Playback Bar stays put below them. */
 .k-shell__content { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 

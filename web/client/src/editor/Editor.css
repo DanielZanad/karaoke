@@ -1,6 +1,5 @@
 /* The lyrics timing editor: docs/design.pen → Lyrics Editor. */
 .k-editor { flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; min-height: 100%; padding: 22px 32px; }
-.k-editor__error { color: var(--red); font: 500 13px/1.4 var(--font-ui); }
 .k-panel { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--bg-2); }
 .k-editor .k-micro { color: var(--text-2); }
 
@@ -125,3 +124,5 @@
   .k-lines { height: 440px; box-sizing: border-box; }
   .k-editor__side { overflow: visible; }
 }
+
+.k-editor__loading { flex: 1; display: flex; flex-direction: column; gap: 16px; }

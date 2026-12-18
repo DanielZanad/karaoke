@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
+import { createBrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { ApiClient, type Session } from './api';
 import { SignInPage } from './auth/SignInPage';
 import { EditorPage } from './editor/EditorPage';
@@ -9,6 +10,7 @@ import { PartiesPage } from './parties/PartiesPage';
 import { LibraryPage } from './library/LibraryPage';
 import { SearchPage } from './library/SearchPage';
 import { AppShell } from './shell/AppShell';
+import { CrashScreen } from './shell/CrashScreen';
 import { legacyRedirect } from './shell/nav';
 import { SongPage } from './song/SongPage';
 import { HostStagePage } from './stage/HostStagePage';
@@ -31,12 +33,13 @@ function loadSession(): Session | null {
   }
 }
 
+// One route for everything: the pages are `<Routes>` below. The data router is
+// what lets the lyrics editor hold the browser's Back button, and shows
+// `CrashScreen` when a page throws.
+const router = createBrowserRouter([{ path: '*', element: <Root />, errorElement: <CrashScreen /> }]);
+
 export function App() {
-  return (
-    <BrowserRouter>
-      <Root />
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }
 
 /**

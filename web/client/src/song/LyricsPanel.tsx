@@ -163,7 +163,7 @@ export function LyricsPanel({
           <Button tone="ghost" icon={PencilLine} className="k-lyrics__button" onClick={onEdit}>Edit timing</Button>
         )}
         {!full && (
-          <Button icon={ListMusic} className="k-lyrics__button" pressed={versionsOpen} aria-controls="k-versions" onClick={onToggleVersions}>
+          <Button icon={ListMusic} className="k-lyrics__button" pressed={versionsOpen} aria-controls={versionsOpen ? 'k-versions' : undefined} onClick={onToggleVersions}>
             Lyrics versions
           </Button>
         )}

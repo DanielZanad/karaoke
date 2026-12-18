@@ -12,18 +12,22 @@ import {
   Chip,
   CodeField,
   Dialog,
+  ErrorBanner,
   IconButton,
   LevelMeter,
+  Loading,
   NavItem,
+  PageProblem,
   PlayButton,
   SearchField,
+  SkeletonRows,
   Slider,
   StatusBadge,
   TextField,
   Toggle,
-  VideoThumbnail,
   type BadgeStatus,
   type ButtonTone,
+  VideoThumbnail,
 } from '../ui';
 import controls from './design/controls.webp';
 import foundations from './design/foundations.webp';
@@ -56,15 +60,17 @@ const stateProps = (state: State) => ({
   loading: state === 'loading',
 });
 
-function Section({ title, image, children }: { title: string; image: string; children: ReactNode }) {
-  const [showDesign, setShowDesign] = useState(true);
+function Section({ title, image, children }: { title: string; /** Absent for pieces the design doesn't draw. */ image?: string; children: ReactNode }) {
+  const [showDesign, setShowDesign] = useState(Boolean(image));
   return (
     <section className="gallery__section">
       <header className="gallery__head">
         <h2 className="k-title">{title}</h2>
-        <Button tone="ghost" pressed={showDesign} onClick={() => setShowDesign(!showDesign)}>
-          Design reference
-        </Button>
+        {image && (
+          <Button tone="ghost" pressed={showDesign} onClick={() => setShowDesign(!showDesign)}>
+            Design reference
+          </Button>
+        )}
       </header>
       <div className={showDesign ? 'gallery__compare' : undefined}>
         <div className="gallery__live">{children}</div>
@@ -269,6 +275,15 @@ export default function UiGallery() {
         >
           Guests can join with the code as soon as it opens.
         </Dialog>
+      </Section>
+
+      <Section title="Loading & problems">
+        <Label>Skeleton rows · Error banner · Page problem</Label>
+        <Loading label="Loading the songs…"><SkeletonRows count={3} /></Loading>
+        <ErrorBanner onRetry={() => new Promise((done) => window.setTimeout(done, 1200))}>The songs could not be loaded. The server had a problem. Try again in a moment.</ErrorBanner>
+        <PageProblem title="The song could not be loaded" text="The server had a problem. Try again in a moment." onRetry={() => undefined}>
+          <Button>Back to the library</Button>
+        </PageProblem>
       </Section>
     </main>
   );

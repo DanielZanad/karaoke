@@ -771,7 +771,7 @@
                               "fontFamily": "$font-mono",
                               "fontSize": 10,
                               "fontWeight": "normal",
-                              "content": "$text-3  #6B756D"
+                              "content": "$text-3  #869087"
                             }
                           ]
                         },
@@ -42409,7 +42409,7 @@
     },
     "text-3": {
       "type": "color",
-      "value": "#6B756D"
+      "value": "#869087"
     },
     "border": {
       "type": "color",

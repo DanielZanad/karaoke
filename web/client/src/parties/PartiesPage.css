@@ -11,7 +11,6 @@
 .k-parties__lists { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .k-parties__section { color: var(--text-2); margin-bottom: 12px !important; }
 .k-parties__stack { display: flex; flex-direction: column; gap: 12px; padding: 0; list-style: none; }
-.k-parties__muted { color: var(--text-2); }
 .k-parties__error { color: var(--red); font: 500 13px/1.4 var(--font-ui); }
 .k-parties__note { display: flex; align-items: center; gap: 8px; margin-top: 14px !important; font: 400 12px/1.4 var(--font-ui); color: var(--text-3); }
 .k-parties__empty {

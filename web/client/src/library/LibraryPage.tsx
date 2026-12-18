@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { ApiClient, Song } from '../api';
 import { useParty } from '../party/PartyContext';
-import { Artwork, Button, Chip, Dialog, StatusBadge } from '../ui';
+import { Artwork, Button, Chip, Dialog, ErrorBanner, Loading, SkeletonRows, StatusBadge } from '../ui';
+import { usePageTitle } from '../ui/usePageTitle';
 import { useWorkersHealth, workerNotice, type WorkersHealth } from '../workers';
 import {
   groupCounts,
@@ -75,6 +76,7 @@ function SongRow({
 /** The song library: every song on the server, and uploading a file. */
 export function LibraryPage({ api }: { api: ApiClient }) {
   const { songs, error, refresh, onUnauthorized } = useShellLibrary();
+  usePageTitle('Song library');
   const { open } = useParty();
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -125,8 +127,8 @@ export function LibraryPage({ api }: { api: ApiClient }) {
 
       <div className="k-library__columns">
         <section className="k-library__list" aria-label="Songs">
-          {error && <p className="k-library__error" role="alert">{error}</p>}
-          {songs === null && !error && <p className="k-library__muted">Loading songs…</p>}
+          {error && <ErrorBanner onRetry={refresh}>{songs ? 'The list may be out of date. ' : 'The songs could not be loaded. '}{error}</ErrorBanner>}
+          {songs === null && !error && <Loading label="Loading the songs…"><SkeletonRows count={6} /></Loading>}
           {songs?.length === 0 && (
             <div className="k-library__empty">
               <LibraryBig size={28} aria-hidden />

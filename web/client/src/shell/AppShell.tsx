@@ -2,6 +2,7 @@ import { Outlet, useLocation } from 'react-router';
 import type { ApiClient, Session } from '../api';
 import { useLibrary } from '../library/useLibrary';
 import { useParty } from '../party/PartyContext';
+import { ANNOUNCER_ID } from '../ui/usePageTitle';
 import { PlaybackBar } from './PlaybackBar';
 import { Sidebar } from './Sidebar';
 import './Shell.css';
@@ -23,11 +24,13 @@ export function AppShell({
   const hosted = open && !open.error && pathname !== `/party/${open.partyId}` ? open : null;
   return (
     <div className="k-shell">
+      <a href="#main" className="k-skip" onClick={(event) => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the page</a>
+      <p id={ANNOUNCER_ID} className="k-visually-hidden" role="status" />
       <Sidebar session={session} librarySize={library.songs?.length ?? null} onSignOut={onSignOut} />
       <div className="k-shell__main">
-        <div className="k-shell__content" id="main">
+        <main className="k-shell__content" id="main" tabIndex={-1}>
           <Outlet context={library} />
-        </div>
+        </main>
         {hosted && <PlaybackBar party={hosted} />}
       </div>
     </div>
