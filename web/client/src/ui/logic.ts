@@ -142,3 +142,10 @@ export function sliderPercent(value: number, min = 0, max = 1): number {
   if (!(max > min)) return 0;
   return clamp01((value - min) / (max - min)) * 100;
 }
+
+/** F on its own, outside text fields. */
+export function isFullscreenKey(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat' | 'target'>): boolean {
+  if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return false;
+  const field = event.target as { closest?: (selector: string) => unknown } | null;
+  return !field?.closest?.('input:not([type="range"], [type="checkbox"]), textarea, select, [contenteditable]');
+}

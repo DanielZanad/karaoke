@@ -194,6 +194,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 - **6.4** done on 2026-12-18. The code is in `web/client/src/song`.
   - **Player (`/songs/:id`):** the header with status badges, the lyrics (click a line to jump to it), the timing shift, and the "Choose lyrics" panel with the LRCLIB versions and the transcript.
   - **Deck:** VU meters, a waveform to seek in, transport, and the guide vocal and master faders. The vocals track (tens of MB) is downloaded only when the guide fader is raised, and is kept within 80 ms of the instrumental.
+  - **Full screen** (the button or F, Esc to leave), asked for by the owner: the lyrics fill the window at a size close to the TV stage's, the cover and details move to the right, and the deck stays. Editing controls are hidden. It isn't in `docs/design.pen` yet. Stage 6.6 can reuse `ui/useFullscreen.ts`.
   - **Preparing and failed:** the steps with the elapsed time, the likely cause and what to do, and the worker's status.
   - **API change:** "Try again" now works after the last automatic attempt. The limit of 3 applies only to automatic retries.
   - **Left out:** "On the mic", the microphone mix and "Next song" (they belong to a party, stage 6.6), and the GPU name and ETA (the worker doesn't report them).

@@ -1,5 +1,5 @@
 /* The song page: docs/design.pen → Song Player. */
-.k-song { container: song / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; min-height: 100%; }
+.k-song { --cover: 140px; container: song / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; min-height: 100%; }
 .k-song__body { flex: 1; display: flex; flex-direction: column; gap: 20px; min-height: 0; padding: 24px 32px 20px; }
 .k-song__muted { font: 400 15px/1.5 var(--font-ui); color: var(--text-2); }
 .k-song__error, .k-song__dialog-error { color: var(--red); font: 500 13px/1.4 var(--font-ui); }
@@ -17,13 +17,13 @@
 .k-song__meta { font: 400 15px/1.4 var(--font-ui); color: var(--text-2); }
 .k-song__badges { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 
-.k-sleeve { position: relative; flex: none; width: 196px; height: 140px; }
+.k-sleeve { position: relative; flex: none; width: calc(var(--cover) * 1.4); height: var(--cover); }
 .k-sleeve__cover { position: absolute; inset: 0 auto auto 0; box-shadow: 8px 0 20px #000000a0; }
 .k-sleeve__vinyl {
-  position: absolute; left: 64px; top: 4px; width: 132px; height: 132px;
+  position: absolute; left: calc(var(--cover) * 0.457); top: 3%; width: calc(var(--cover) * 0.943); height: 94%;
   border: 1px solid #ffffff10; border-radius: 50%;
   background:
-    radial-gradient(circle, #0a0c0a 0 3px, var(--green) 3.5px 20px, #0000 20.5px),
+    radial-gradient(circle closest-side, #0a0c0a 0 4.5%, var(--green) 5.3% 30%, #0000 31%),
     repeating-radial-gradient(circle, #0000 0 7px, #ffffff0d 7.5px 8px),
     radial-gradient(circle, #1c221d, #0c0f0d);
 }
@@ -248,3 +248,32 @@
   .k-deck { grid-template-columns: minmax(0, 1fr) 180px; }
   .k-deck__meters { display: none; }
 }
+
+/* --- Full screen: the lyrics take the window, the song moves to the right ------------------- */
+.k-song[data-full] {
+  --cover: clamp(130px, min(17vw, 34vh), 340px);
+  position: fixed; inset: 0; z-index: 50; min-height: 0; overflow: hidden;
+  background: radial-gradient(90% 70% at 35% 45%, #1ed7601f, #1ed76000), var(--bg);
+}
+[data-full] .k-song__body {
+  display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) calc(var(--cover) * 1.4);
+  gap: 16px clamp(24px, 3vw, 64px); padding: 24px clamp(24px, 3vw, 64px) 16px;
+}
+[data-full] .k-song__header { grid-area: 1 / 2; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 0; overflow: hidden; }
+[data-full] .k-song__text { flex: none; width: 100%; gap: 10px; }
+[data-full] .k-song__title, [data-full] .k-song__title[data-long] { font-size: clamp(24px, 2.3vw, 44px); letter-spacing: -0.8px; -webkit-line-clamp: 4; }
+[data-full] .k-song__title[data-long] { font-size: clamp(20px, 1.8vw, 34px); }
+[data-full] .k-song__meta { font-size: clamp(14px, 1.1vw, 20px); }
+[data-full] .k-song__error { grid-area: 2 / 1 / auto / -1; }
+[data-full] .k-song__area { grid-area: 1 / 1; min-height: 0; }
+[data-full] .k-lyrics { padding: 0; border: 0; border-radius: 0; background: none; }
+[data-full] .k-lyrics__lines { mask-image: linear-gradient(to bottom, #0000, #000 18% 82%, #0000); }
+[data-full] .k-lyrics__lines ol { gap: 1vh; padding: 36vh 0 !important; }
+[data-full] .k-lyrics__plain { padding: 12vh 0 !important; font-size: clamp(20px, 2vw, 38px); }
+/* Nobody reads the times from across the room. */
+[data-full] .k-line__cue { display: none; }
+[data-full] .k-line { gap: 0.4em; padding-left: 8px; font-size: clamp(22px, min(2.3vw, 4.4vh), 48px); }
+[data-full] .k-line[data-state='next'] { font-size: clamp(26px, min(2.9vw, 5.4vh), 60px); }
+[data-full] .k-line[data-state='current'] { font-size: clamp(36px, min(4.4vw, 8.4vh), 96px); letter-spacing: -0.02em; line-height: 1.25; }
+[data-full] .k-line[data-state='current'] .k-line__text { text-decoration-thickness: 0.07em; text-underline-offset: 0.2em; padding-bottom: 0.15em; }
+[data-full] .k-line__pointer { width: 0.6em; height: 0.6em; margin: 0; }

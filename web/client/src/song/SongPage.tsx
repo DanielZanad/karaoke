@@ -1,5 +1,5 @@
 import { Captions, FileAudio, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, type ApiClient, type Lyrics, type Song } from '../api';
 import { songBadge, songGroup } from '../library/library';
@@ -7,6 +7,7 @@ import { useShellLibrary } from '../library/useLibrary';
 import { WorkerBanner } from '../library/WorkerBanner';
 import { useParty } from '../party/PartyContext';
 import { Artwork, Button, Dialog, StatusBadge } from '../ui';
+import { useFullscreen } from '../ui/useFullscreen';
 import { useLyricsChoices, useLyricsOffset } from '../useLyricsChoices';
 import { useWorkersHealth, workerNotice } from '../workers';
 import { Deck } from './Deck';
@@ -77,6 +78,8 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
   }, [api, songId, handle, polls]);
 
   const ready = song?.playback === 'READY';
+  const page = useRef<HTMLDivElement>(null);
+  const { active: full, toggle: toggleFull } = useFullscreen(page, ready);
   // Looked up while the song is prepared (the server keeps what it finds), and
   // again when it is ready: its exact length is known by then.
   useEffect(() => {
@@ -158,12 +161,12 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
   const lyricsFailed = lyricsError !== null;
   const place = open?.snapshot && !open.error ? queuePlace(open.snapshot.queue, songId) : null;
   return (
-    <div className="k-page k-song">
+    <div className="k-page k-song" ref={page} data-full={full || undefined}>
       <div className="k-song__body" data-ready={ready || undefined}>
         <header className="k-song__header">
           <div className="k-sleeve" aria-hidden>
             <span className="k-sleeve__vinyl" />
-            <Artwork src={song.thumbnailUrl} seed={song.id} size={140} radius={8} className="k-sleeve__cover" />
+            <Artwork src={song.thumbnailUrl} seed={song.id} size="var(--cover)" radius={8} className="k-sleeve__cover" />
           </div>
           <div className="k-song__text">
             <p className="k-micro k-song__kicker">{songKicker(song, place)}</p>
@@ -175,9 +178,11 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
               ))}
             </div>
           </div>
-          <Button tone={failure ? 'danger' : 'ghost'} icon={Trash2} onClick={() => { setDeleteError(null); setDeleting(true); }}>
-            Delete song
-          </Button>
+          {!full && (
+            <Button tone={failure ? 'danger' : 'ghost'} icon={Trash2} onClick={() => { setDeleteError(null); setDeleting(true); }}>
+              Delete song
+            </Button>
+          )}
         </header>
         {error && <p className="k-song__error" role="alert">{error}</p>}
         {notice && <WorkerBanner notice={notice} />}
@@ -186,17 +191,19 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
         ) : !ready ? (
           <PreparingState song={song} lyrics={lyrics} lyricsFailed={lyricsFailed} />
         ) : (
-          <div className="k-song__area" data-versions={versionsOpen || undefined}>
+          <div className="k-song__area" data-versions={(versionsOpen && !full) || undefined}>
             <LyricsPanel
               player={deck.player}
               lyrics={lyrics}
               error={lyricsError}
               versionsOpen={versionsOpen}
+              full={full}
+              onToggleFull={toggleFull}
               onToggleVersions={() => setVersionsOpen((shown) => !shown)}
               onEdit={() => navigate(`/songs/${songId}/lyrics`)}
               onOffsetChange={changeOffset}
             />
-            {versionsOpen && (
+            {versionsOpen && !full && (
               <VersionsPanel choices={choices} placeholder={[song.title, song.artist].filter(Boolean).join(' ')} onClose={() => setVersionsOpen(false)} />
             )}
           </div>

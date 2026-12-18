@@ -8,6 +8,7 @@ import {
   meterSegments,
   normalizeCode,
   sliderPercent,
+  isFullscreenKey,
 } from './logic';
 
 describe('meterSegments', () => {
@@ -72,5 +73,23 @@ describe('sliderPercent', () => {
     expect(sliderPercent(0.72)).toBeCloseTo(72);
     expect(sliderPercent(150, 0, 100)).toBe(100);
     expect(sliderPercent(5, 10, 10)).toBe(0);
+  });
+});
+
+describe('isFullscreenKey', () => {
+  const press = (over: object = {}) => isFullscreenKey({ key: 'f', ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: null, ...over });
+
+  it('accepts F alone, in either case', () => {
+    expect(press()).toBe(true);
+    expect(press({ key: 'F' })).toBe(true);
+    expect(press({ key: 'g' })).toBe(false);
+  });
+
+  it('leaves browser shortcuts, held keys and typing alone', () => {
+    expect(press({ ctrlKey: true })).toBe(false);
+    expect(press({ metaKey: true })).toBe(false);
+    expect(press({ repeat: true })).toBe(false);
+    expect(press({ target: { closest: () => ({}) } })).toBe(false);
+    expect(press({ target: { closest: () => null } })).toBe(true);
   });
 });

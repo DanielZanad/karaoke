@@ -14,8 +14,9 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
 - **Song** (`/songs/<id>`): the preparing steps, or what failed and what to do about it; then the
   player. It has the synchronized lyrics with a timing shift, the lyrics versions (LRCLIB and the
   vocals transcript), and the deck: VU meters, a waveform to seek in, and faders for the guide vocal
-  (the original voice, downloaded only when its fader is raised) and the master. The code is in
-  `src/song`. The lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
+  (the original voice, downloaded only when its fader is raised) and the master. **Full screen** (the
+  button or F; Esc leaves) enlarges the lyrics and moves the cover and details to the right. The code
+  is in `src/song`. The lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
 - **Parties** (`/parties`): the host's parties (open and closed), starting one with its rules, copying
   the join link, and closing a party.
 - **Host party** (`/party/<id>`), on the PC connected to the speakers: room code and QR code, the

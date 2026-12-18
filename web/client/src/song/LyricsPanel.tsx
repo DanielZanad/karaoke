@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, Flag, ListMusic, PencilLine, Play, RotateCcw } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, Flag, ListMusic, Maximize2, Minimize2, PencilLine, Play, RotateCcw } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
 import type { Lyrics } from '../api';
 import type { AudioPlayer } from '../audio/player';
@@ -49,17 +49,33 @@ function SyncedLines({ player, lines }: { player: AudioPlayer; lines: LyricsLine
   const shown = useRef(false);
 
   // Scrolls only this list: scrollIntoView would move the page as well.
-  useEffect(() => {
+  const centre = useCallback((jump: boolean) => {
     const line = list.current?.children[active] as HTMLElement | undefined;
     const box = list.current?.parentElement;
     if (!line || !box) {
       if (active < 0) box?.scrollTo({ top: 0 });
       return;
     }
-    const still = !shown.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = jump || !shown.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     shown.current = true;
     box.scrollTo({ top: line.offsetTop - (box.clientHeight - line.offsetHeight) / 2, behavior: still ? 'auto' : 'smooth' });
-  }, [active, lines]);
+  }, [active]);
+  useEffect(() => centre(false), [centre, lines]);
+  // The line keeps its place when the window or full screen changes the box.
+  const latest = useRef(centre);
+  latest.current = centre;
+  useEffect(() => {
+    const box = list.current?.parentElement;
+    if (!box) return;
+    let size = '';
+    const observer = new ResizeObserver(() => {
+      const next = `${box.clientWidth}x${box.clientHeight}`;
+      if (size && next !== size) latest.current(true);
+      size = next;
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   const seek = useCallback((ms: number) => player.seek(ms / 1000), [player]);
   // One tab stop for the whole song; the arrow keys walk through its lines.
@@ -118,6 +134,8 @@ export function LyricsPanel({
   lyrics,
   error,
   versionsOpen,
+  full,
+  onToggleFull,
   onToggleVersions,
   onEdit,
   onOffsetChange,
@@ -126,6 +144,9 @@ export function LyricsPanel({
   lyrics: Lyrics | null;
   error: string | null;
   versionsOpen: boolean;
+  /** Full screen: only what is needed to sing, with larger lines. */
+  full: boolean;
+  onToggleFull: () => void;
   onToggleVersions: () => void;
   onEdit: () => void;
   onOffsetChange: (offsetMs: number) => void;
@@ -137,11 +158,16 @@ export function LyricsPanel({
     <section className="k-lyrics" aria-label="Lyrics">
       <div className="k-lyrics__head">
         <p className="k-micro k-lyrics__kicker">{lyricsKicker(lyrics)}</p>
-        {lyrics && lyrics.status !== 'NOT_FOUND' && (
+        {!full && lyrics && lyrics.status !== 'NOT_FOUND' && (
           <Button tone="ghost" icon={PencilLine} className="k-lyrics__button" onClick={onEdit}>Edit timing</Button>
         )}
-        <Button icon={ListMusic} className="k-lyrics__button" pressed={versionsOpen} aria-controls="k-versions" onClick={onToggleVersions}>
-          Lyrics versions
+        {!full && (
+          <Button icon={ListMusic} className="k-lyrics__button" pressed={versionsOpen} aria-controls="k-versions" onClick={onToggleVersions}>
+            Lyrics versions
+          </Button>
+        )}
+        <Button icon={full ? Minimize2 : Maximize2} className="k-lyrics__button" title={full ? 'Exit full screen (Esc or F)' : 'Larger lyrics in full screen (F)'} onClick={onToggleFull}>
+          {full ? 'Exit full screen' : 'Full screen'}
         </Button>
       </div>
       {lines.length > 0 ? (
@@ -159,12 +185,12 @@ export function LyricsPanel({
           ) : (
             <>
               <p>No lyrics found for this song. Search with other words, or transcribe what is sung in it.</p>
-              {!versionsOpen && <Button tone="primary" icon={ListMusic} onClick={onToggleVersions}>Choose lyrics</Button>}
+              {!versionsOpen && !full && <Button tone="primary" icon={ListMusic} onClick={onToggleVersions}>Choose lyrics</Button>}
             </>
           )}
         </div>
       )}
-      {raw.length > 0 && <Timing player={player} lines={raw} offsetMs={offsetMs} onChange={onOffsetChange} />}
+      {!full && raw.length > 0 && <Timing player={player} lines={raw} offsetMs={offsetMs} onChange={onOffsetChange} />}
     </section>
   );
 }
