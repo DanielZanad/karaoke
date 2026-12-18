@@ -5,6 +5,14 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong';
 }
 
+/** Timing changes not sent yet, by song. */
+const waitingOffsets = new Map<string, () => Promise<void>>();
+
+/** Sends a song's waiting timing change now: it belongs to the lyrics in use, not to the next ones chosen. */
+async function settleOffset(songId: string): Promise<void> {
+  await waitingOffsets.get(songId)?.();
+}
+
 /**
  * Saves timing changes for a song's lyrics. Updates the view at once and
  * sends the latest value after a short pause, so repeated nudges are one
@@ -16,25 +24,24 @@ export function useLyricsOffset(
   setLyrics: Dispatch<SetStateAction<Lyrics | null>>,
   onError: (message: string) => void,
 ): (offsetMs: number) => void {
-  const pending = useRef<{ timer: number; save: () => void } | null>(null);
   // Leaving the page (or the song) right after a nudge still saves it.
-  useEffect(
-    () => () => {
-      if (!pending.current) return;
-      window.clearTimeout(pending.current.timer);
-      pending.current.save();
-    },
-    [api, songId],
-  );
+  useEffect(() => () => void settleOffset(songId), [api, songId]);
+  const timer = useRef(0);
   return useCallback(
     (offsetMs: number) => {
       setLyrics((current) => (current ? { ...current, offsetMs } : current));
-      window.clearTimeout(pending.current?.timer);
-      const save = () => {
-        pending.current = null;
-        api.setLyricsOffset(songId, offsetMs).catch((caught: unknown) => onError(errorText(caught)));
+      window.clearTimeout(timer.current);
+      const save = async () => {
+        window.clearTimeout(timer.current);
+        waitingOffsets.delete(songId);
+        try {
+          await api.setLyricsOffset(songId, offsetMs);
+        } catch (caught) {
+          onError(errorText(caught));
+        }
       };
-      pending.current = { timer: window.setTimeout(save, 400), save };
+      waitingOffsets.set(songId, save);
+      timer.current = window.setTimeout(() => void save(), 400);
     },
     [api, songId, setLyrics, onError],
   );
@@ -120,6 +127,7 @@ export function useLyricsChoices(
     setChoosing(candidate.id);
     setError(null);
     try {
+      await settleOffset(songId);
       const lyrics = await api.selectLyrics(songId, candidate.id);
       setCandidates((current) => current?.map((item) => ({ ...item, selected: item.id === candidate.id })) ?? null);
       setTranscription((current) =>

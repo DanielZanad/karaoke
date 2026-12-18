@@ -20,9 +20,11 @@ import {
   type PartySnapshot,
   type QueueItem,
 } from '../api';
+import { GuideTrack } from '../audio/guide';
 import { AudioPlayer } from '../audio/player';
 import { PartyMixer } from '../rtc/party-mixer';
 import type { MicSnapshot } from './socket';
+import { useHostQueue, type HostQueue } from './useHostQueue';
 import { usePartySocket } from './usePartySocket';
 
 export const hostTokenKey = (partyId: string) => `karaoke.host.${partyId}`;
@@ -49,6 +51,11 @@ export interface OpenParty {
   replaced: boolean;
   startMixer: () => Promise<void>;
   player: AudioPlayer | null;
+  /** The original singer under the music; the fader is the mixer's `guide` level. */
+  setGuide: (level: number) => void;
+  guideError: string | null;
+  /** Changes to the queue, shown in `snapshot` at once. */
+  queue: HostQueue;
   /** The queue item playing or paused now. */
   current: QueueItem | null;
   lyrics: Lyrics | null;
@@ -59,6 +66,8 @@ export interface OpenParty {
   playbackError: string | null;
   setPlaybackError: (message: string | null) => void;
   skip: () => Promise<void>;
+  /** Starts a waiting song: this one, or the next one that is ready. */
+  playFromQueue: (queueItemId?: string) => Promise<void>;
 }
 
 interface PartyContextValue {
@@ -155,7 +164,8 @@ export function PartyProvider({
   const connection = usePartySocket(token);
   const partyApi = useMemo(() => new ApiClient(token), [token]);
   // Until the new connection answers, the hook may still hold the previous party.
-  const snapshot = connection.snapshot?.party.id === partyId ? connection.snapshot : null;
+  const serverSnapshot = connection.snapshot?.party.id === partyId ? connection.snapshot : null;
+  const { snapshot, queue } = useHostQueue(partyApi, partyId, serverSnapshot);
 
   // A stale or rotated host token: get a fresh host session once.
   useEffect(() => {
@@ -180,6 +190,7 @@ export function PartyProvider({
   // The mixer takes over the player's audio element for good
   // (createMediaElementSource), so both are replaced together.
   const player = useMemo(() => (socket ? new AudioPlayer() : null), [socket]);
+  const vocals = useMemo(() => (socket ? new Audio() : null), [socket]);
   useEffect(() => {
     setMixer(null);
     setReplaced(false);
@@ -210,13 +221,14 @@ export function PartyProvider({
   }, [partyApi, partyId]);
 
   const startMixer = useCallback(async () => {
-    if (!socket || !player) return;
+    if (!socket || !player || !vocals) return;
     const next = mixer ?? new PartyMixer(socket, iceConfig);
     await next.start();
     next.attachInstrumental(player.element as HTMLAudioElement);
+    next.attachGuide(vocals);
     setReplaced(false);
     setMixer(next);
-  }, [socket, player, mixer, iceConfig]);
+  }, [socket, player, vocals, mixer, iceConfig]);
 
   // --- The song playing now -------------------------------------------------
   const current = snapshot?.queue.find((item) => item.id === snapshot.playback.queueItemId) ?? null;
@@ -228,12 +240,14 @@ export function PartyProvider({
   const latest = useRef(snapshot);
   latest.current = snapshot;
 
+  const { settle } = queue;
   const report = useCallback(
-    (action: 'play' | 'pause' | 'seek' | 'complete', body: object) => {
+    async (action: 'play' | 'pause' | 'seek' | 'complete', body: object) => {
       if (!partyId) return;
+      if (action === 'complete') await settle();
       partyApi.playback(partyId, action, body).catch((caught: unknown) => setPlaybackError(errorText(caught)));
     },
-    [partyApi, partyId],
+    [partyApi, partyId, settle],
   );
 
   useEffect(() => {
@@ -276,14 +290,61 @@ export function PartyProvider({
     };
   }, [player, partyApi, songId, currentId]);
 
-  const skip = useCallback(async () => {
-    if (!partyId) return;
-    try {
-      await partyApi.playback(partyId, 'skip');
-    } catch (caught) {
-      setPlaybackError(errorText(caught));
-    }
-  }, [partyApi, partyId]);
+  // --- Guide vocal ----------------------------------------------------------
+  const guide = useRef<GuideTrack | null>(null);
+  const [guideError, setGuideError] = useState<string | null>(null);
+  const followGuide = useCallback(() => {
+    const track = guide.current;
+    const level = mixer?.levels.guide ?? 0;
+    track?.setEnabled(level > 0);
+    // The vocals are as large as the instrumental: only fetched when wanted.
+    if (!track || track.loaded || !songId || level === 0) return;
+    setGuideError(null);
+    partyApi.assetUrl(songId, 'vocals').then(
+      (url) => {
+        if (guide.current === track && !track.loaded) track.load(url);
+      },
+      () => guide.current === track && setGuideError('The vocals could not be loaded.'),
+    );
+  }, [mixer, partyApi, songId]);
+  useEffect(() => {
+    setGuideError(null);
+    if (!player || !vocals || !songId) return;
+    const track = new GuideTrack(player, vocals);
+    track.onError = () => setGuideError('The vocals could not be loaded.');
+    guide.current = track;
+    followGuide();
+    return () => {
+      track.destroy();
+      guide.current = null;
+    };
+  }, [player, vocals, songId, currentId, followGuide]);
+  const setGuide = useCallback(
+    (level: number) => {
+      mixer?.setLevel('guide', level);
+      followGuide();
+    },
+    [mixer, followGuide],
+  );
+
+  const command = useCallback(
+    async (action: 'play' | 'skip', body?: object) => {
+      if (!partyId) return;
+      setPlaybackError(null);
+      try {
+        await settle();
+        await partyApi.playback(partyId, action, body);
+      } catch (caught) {
+        setPlaybackError(errorText(caught));
+      }
+    },
+    [partyApi, partyId, settle],
+  );
+  const skip = useCallback(() => command('skip'), [command]);
+  const playFromQueue = useCallback(
+    (queueItemId?: string) => command('play', queueItemId ? { queueItemId } : {}),
+    [command],
+  );
 
   // --- Creating and closing parties ----------------------------------------
   const createParty = useCallback(
@@ -330,6 +391,9 @@ export function PartyProvider({
             replaced,
             startMixer,
             player,
+            setGuide,
+            guideError,
+            queue,
             current,
             lyrics,
             lyricsError,
@@ -338,11 +402,12 @@ export function PartyProvider({
             playbackError,
             setPlaybackError,
             skip,
+            playFromQueue,
           }
         : null,
     [
       partyId, partyApi, snapshot, connection.mics, socket, connection.connected, error, mixer, replaced,
-      startMixer, player, current, lyrics, lyricsError, playbackError, skip,
+      startMixer, player, setGuide, guideError, queue, current, lyrics, lyricsError, playbackError, skip, playFromQueue,
     ],
   );
 

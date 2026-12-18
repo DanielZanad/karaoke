@@ -243,10 +243,11 @@ export class PartyUseCases {
 
   /** Full state for initial render and reconnection. */
   async getSnapshot(context: ParticipantContext): Promise<PartySnapshot> {
-    const [party, participants, queue] = await Promise.all([
+    const [party, participants, queue, songsSung] = await Promise.all([
       this.parties.findParty(context.party.id),
       this.parties.listParticipants(context.party.id),
       this.parties.listQueueItems(context.party.id, [...ACTIVE_QUEUE]),
+      this.parties.countSongsSung(context.party.id),
     ]);
     if (!party) throw new NotFoundError('Party not found', 'PARTY_NOT_FOUND');
     const self =
@@ -257,6 +258,7 @@ export class PartyUseCases {
       self,
       participants: participants.filter((p) => p.status !== 'LEFT'),
       queue,
+      songsSung,
       serverTime: this.clock.now(),
     };
   }

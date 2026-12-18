@@ -13,7 +13,7 @@ import {
   MIN_QUERY,
   RESULT_FILTERS,
   resultState,
-  SearchCache,
+  searchCache,
   searchErrorText,
   type ResultFilter,
   type ResultState,
@@ -22,14 +22,6 @@ import {
 import { UpNextPanel, usePartyQueue } from './UpNextPanel';
 import { useShellLibrary } from './useLibrary';
 import './Library.css';
-
-/** One cache per signed-in session, kept while the host visits other pages. */
-const caches = new WeakMap<ApiClient, SearchCache>();
-function searchCache(api: ApiClient): SearchCache {
-  let cache = caches.get(api);
-  if (!cache) caches.set(api, (cache = new SearchCache((query, pageToken) => api.searchSongs(query, pageToken))));
-  return cache;
-}
 
 function ResultAction({ state, title, adding, onAdd, onOpen }: { state: ResultState; title: string; adding: boolean; onAdd: () => void; onOpen: () => void }) {
   if (adding || state.action === 'adding')

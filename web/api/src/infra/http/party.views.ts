@@ -80,6 +80,7 @@ export function snapshotView(snapshot: PartySnapshot, joinUrl: string | null) {
     self: participantView(snapshot.self),
     participants: snapshot.participants.map(participantView),
     queue: snapshot.queue.map(queueItemView),
+    songsSung: snapshot.songsSung,
     playback: playbackView(snapshot.party.playback, snapshot.serverTime),
     serverTime: snapshot.serverTime,
   };

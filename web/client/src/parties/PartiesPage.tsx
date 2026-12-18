@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import type { HostParty } from '../api';
 import { useJoinLink } from '../party/joinUrl';
 import { useParty } from '../party/PartyContext';
+import { openStage } from '../stage/openStage';
 import { count, partyFacts, spacedCode } from '../shell/format';
 import { Button, Dialog, StatusBadge, TextField, Toggle } from '../ui';
 import './PartiesPage.css';
@@ -74,7 +75,7 @@ function OpenPartyCard({ party, now, micsLive, onClose }: { party: HostParty; no
         <Button tone="primary" icon={ArrowRight} onClick={() => navigate(`/party/${party.id}`)}>
           Open party
         </Button>
-        <Button tone="secondary" icon={MonitorPlay} onClick={() => navigate(`/party/${party.id}/stage`)}>
+        <Button tone="secondary" icon={MonitorPlay} onClick={() => openStage(navigate, party.id)}>
           Open stage
         </Button>
         <span className="k-party-card__spacer" />

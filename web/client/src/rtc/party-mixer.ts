@@ -1,5 +1,18 @@
 import type { Socket } from 'socket.io-client';
 import { ask, type MicSnapshot, type MicState, type RtcSignal } from '../party/socket';
+import { meterPosition, roundTripMs } from './meters';
+
+/** How often the round trip to each phone is measured. */
+const LATENCY_POLL_MS = 2_000;
+
+export type MixerBus = 'music' | 'voices' | 'master';
+export interface MixerLevels {
+  music: number;
+  guide: number;
+  voices: number;
+  master: number;
+  hostMic: number;
+}
 
 interface Peer {
   participantId: string;
@@ -12,6 +25,7 @@ interface Peer {
   source: MediaStreamAudioSourceNode | null;
   /** Chrome only feeds remote WebRTC audio to Web Audio if an element plays it. */
   sink: HTMLAudioElement | null;
+  latencyMs: number | null;
 }
 
 export interface MixerPeerState {
@@ -24,6 +38,7 @@ export interface MixerPeerState {
  * The host's live mixer (Web Audio API). Graph:
  *
  *   instrumental <audio> ──► instrumentalGain ─────────────────────┐
+ *   guide vocal <audio> ───► guideGain ────────────────────────────┤
  *   guest stream ──► gain (volume/mute) ──┐                         ├─► master ─► speakers
  *   guest stream ──► gain ────────────────┼─► voiceBus ─► compressor┘
  *   host mic ──────► hostMicGain ─────────┘
@@ -36,10 +51,16 @@ export class PartyMixer {
   readonly context: AudioContext;
   private readonly master: GainNode;
   private readonly instrumentalGain: GainNode;
+  private readonly guideGain: GainNode;
   private readonly voiceBus: GainNode;
   private readonly hostMicGain: GainNode;
   private instrumentalElement: HTMLAudioElement | null = null;
   private instrumentalSource: MediaElementAudioSourceNode | null = null;
+  private guideElement: HTMLAudioElement | null = null;
+  private readonly meters: Record<MixerBus, AnalyserNode>;
+  /** Fader positions, kept here so they outlive the panel that shows them. */
+  readonly levels: MixerLevels = { music: 1, guide: 0, voices: 1, master: 1, hostMic: 0.8 };
+  private latencyTimer: ReturnType<typeof setInterval> | undefined;
   private hostMicStream: MediaStream | null = null;
   private hostMicSource: MediaStreamAudioSourceNode | null = null;
   private readonly peers = new Map<string, Peer>();
@@ -57,6 +78,9 @@ export class PartyMixer {
     this.master.connect(this.context.destination);
     this.instrumentalGain = this.context.createGain();
     this.instrumentalGain.connect(this.master);
+    this.guideGain = this.context.createGain();
+    this.guideGain.gain.value = this.levels.guide;
+    this.guideGain.connect(this.master);
     const compressor = this.context.createDynamicsCompressor();
     compressor.threshold.value = -18;
     compressor.ratio.value = 4;
@@ -66,8 +90,15 @@ export class PartyMixer {
     this.voiceBus = this.context.createGain();
     this.voiceBus.connect(compressor);
     this.hostMicGain = this.context.createGain();
-    this.hostMicGain.gain.value = 0.8;
+    this.hostMicGain.gain.value = this.levels.hostMic;
     this.hostMicGain.connect(this.voiceBus);
+    const meter = (bus: AudioNode) => {
+      const analyser = this.context.createAnalyser();
+      analyser.fftSize = 2048;
+      bus.connect(analyser);
+      return analyser;
+    };
+    this.meters = { music: meter(this.instrumentalGain), voices: meter(compressor), master: meter(this.master) };
   }
 
   /** Call from a user gesture: resumes audio and takes over as the party mixer. */
@@ -80,6 +111,7 @@ export class PartyMixer {
       this.socket.on('mic:removed', this.onRemoved);
       this.socket.on('mic:state', this.onMicState);
       this.socket.on('mic:snapshot', this.onMicSnapshot);
+      this.latencyTimer = setInterval(() => void this.measureLatency(), LATENCY_POLL_MS);
     }
     await this.claim();
   }
@@ -87,6 +119,7 @@ export class PartyMixer {
   /** Another host tab took over: release the guests (they reconnect to it). */
   standDown(): void {
     this.active = false;
+    clearInterval(this.latencyTimer);
     this.socket.off('rtc:signal', this.onSignal);
     this.socket.off('connect', this.claim);
     this.socket.off('mic:removed', this.onRemoved);
@@ -120,16 +153,29 @@ export class PartyMixer {
     this.instrumentalSource.connect(this.instrumentalGain);
   }
 
-  setInstrumentalVolume(value: number): void {
-    this.instrumentalGain.gain.setTargetAtTime(value, this.context.currentTime, 0.02);
+  /** Routes the guide vocal's element through the mixer (once per element). */
+  attachGuide(element: HTMLAudioElement): void {
+    if (this.guideElement === element) return;
+    this.guideElement = element;
+    this.context.createMediaElementSource(element).connect(this.guideGain);
   }
 
-  setVoiceVolume(value: number): void {
-    this.voiceBus.gain.setTargetAtTime(value, this.context.currentTime, 0.02);
+  setLevel(fader: keyof MixerLevels, value: number): void {
+    this.levels[fader] = value;
+    const gain = {
+      music: this.instrumentalGain,
+      guide: this.guideGain,
+      voices: this.voiceBus,
+      master: this.master,
+      hostMic: this.hostMicGain,
+    }[fader];
+    gain.gain.setTargetAtTime(value, this.context.currentTime, 0.02);
+    this.changed();
   }
 
-  setMasterVolume(value: number): void {
-    this.master.gain.setTargetAtTime(value, this.context.currentTime, 0.02);
+  /** Meter position 0..1 of what passes a fader, after the fader. */
+  busLevel(bus: MixerBus): number {
+    return meterPosition(rms(this.meters[bus]));
   }
 
   volume(participantId: string): number {
@@ -158,11 +204,29 @@ export class PartyMixer {
   /** Signal level 0..1 of a guest, measured before volume and mute. */
   level(participantId: string): number {
     const analyser = this.peers.get(participantId)?.analyser;
-    return analyser ? rms(analyser) : 0;
+    return analyser ? voiceLevel(analyser) : 0;
   }
 
   hostMicLevel(): number {
-    return this.hostMicAnalyser ? rms(this.hostMicAnalyser) : 0;
+    return this.hostMicAnalyser ? voiceLevel(this.hostMicAnalyser) : 0;
+  }
+
+  /** The network round trip to a guest's phone, once measured. */
+  latency(participantId: string): number | null {
+    return this.peers.get(participantId)?.latencyMs ?? null;
+  }
+
+  private async measureLatency(): Promise<void> {
+    let changed = false;
+    await Promise.all(
+      [...this.peers.values()].map(async (peer) => {
+        const measured = peer.pc.connectionState === 'connected' ? await peer.pc.getStats().then(roundTripMs, () => null) : null;
+        const next = measured === null ? null : Math.round(measured);
+        changed ||= next !== peer.latencyMs;
+        peer.latencyMs = next;
+      }),
+    );
+    if (changed) this.changed();
   }
 
   peerStates(): MixerPeerState[] {
@@ -201,10 +265,6 @@ export class PartyMixer {
 
   get hostMicEnabled(): boolean {
     return !!this.hostMicStream;
-  }
-
-  setHostMicVolume(value: number): void {
-    this.hostMicGain.gain.setTargetAtTime(value, this.context.currentTime, 0.02);
   }
 
   // --- signaling ----------------------------------------------------------
@@ -277,6 +337,7 @@ export class PartyMixer {
       analyser,
       source: null,
       sink: null,
+      latencyMs: null,
     };
     this.peers.set(participantId, peer);
     this.applyGain(participantId);
@@ -355,5 +416,8 @@ function rms(analyser: AnalyserNode): number {
   analyser.getFloatTimeDomainData(data);
   let sum = 0;
   for (const sample of data) sum += sample * sample;
-  return Math.min(1, Math.sqrt(sum / data.length) * 4);
+  return Math.sqrt(sum / data.length);
 }
+
+/** Voices are much quieter than full scale: four times the RMS fills the meter. */
+const voiceLevel = (analyser: AnalyserNode) => Math.min(1, rms(analyser) * 4);

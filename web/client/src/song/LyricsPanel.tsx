@@ -7,7 +7,7 @@ import { Button } from '../ui';
 import { clampOffset, cueTime, lyricsKicker, NUDGE_MS, offsetHint, offsetReadout } from './song';
 
 /** The line being sung; re-renders when the line changes, not on every frame. */
-function useActiveLine(player: AudioPlayer, lines: readonly LyricsLine[]): number {
+export function useActiveLine(player: AudioPlayer, lines: readonly LyricsLine[]): number {
   const read = useCallback(() => activeLineIndex(lines, player.getState().position * 1000), [player, lines]);
   return useSyncExternalStore(player.subscribe, read);
 }
@@ -106,7 +106,8 @@ function SyncedLines({ player, lines }: { player: AudioPlayer; lines: LyricsLine
   );
 }
 
-function Timing({ player, lines, offsetMs, onChange }: { player: AudioPlayer; lines: readonly LyricsLine[]; offsetMs: number; onChange: (offsetMs: number) => void }) {
+/** Shift the lyrics against the music. */
+export function Timing({ player, lines, offsetMs, onChange }: { player: AudioPlayer; lines: readonly LyricsLine[]; offsetMs: number; onChange: (offsetMs: number) => void }) {
   const shift = (next: number) => onChange(clampOffset(next));
   const startsNow = () => {
     const next = offsetForFirstLine(lines, player.currentTime() * 1000);

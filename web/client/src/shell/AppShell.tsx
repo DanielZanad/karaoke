@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import type { ApiClient, Session } from '../api';
 import { useLibrary } from '../library/useLibrary';
 import { useParty } from '../party/PartyContext';
@@ -18,7 +18,9 @@ export function AppShell({
 }) {
   const { open } = useParty();
   const library = useLibrary(api, onSignOut);
-  const hosted = open && !open.error ? open : null;
+  const { pathname } = useLocation();
+  // The party's own page has these controls on its stage.
+  const hosted = open && !open.error && pathname !== `/party/${open.partyId}` ? open : null;
   return (
     <div className="k-shell">
       <Sidebar session={session} librarySize={library.songs?.length ?? null} onSignOut={onSignOut} />
