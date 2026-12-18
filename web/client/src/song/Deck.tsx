@@ -6,6 +6,7 @@ import { clock } from '../shell/format';
 import { IconButton, PlayButton, Slider } from '../ui';
 import { sliderPercent } from '../ui/logic';
 import { lcdElapsed, lcdRemaining } from './song';
+import { MicTest } from './MicTest';
 import type { SongDeck } from './useSongDeck';
 import { VuMeter } from './VuMeter';
 import { loadWaveform, waveformPath } from './waveform';
@@ -100,8 +101,8 @@ function Fader({ label, value, onChange }: { label: string; value: number; onCha
   );
 }
 
-/** The player's controls: meters, position, transport and faders. */
-export function Deck({ deck, songId, url }: { deck: SongDeck; songId: string; url: string | null }) {
+/** The player's controls: meters, position, transport, faders and the microphone test. */
+export function Deck({ deck, songId, url, partyMicOn }: { deck: SongDeck; songId: string; url: string | null; partyMicOn: boolean }) {
   const { level } = deck;
   const [left, right] = useMemo(() => [() => level(0), () => level(1)], [level]);
   const ready = url !== null;
@@ -118,6 +119,7 @@ export function Deck({ deck, songId, url }: { deck: SongDeck; songId: string; ur
       <div className="k-deck__mix">
         <Fader label="Guide vocal" value={deck.guide} onChange={deck.setGuide} />
         <Fader label="Master" value={deck.master} onChange={deck.setMaster} />
+        <MicTest mic={deck.mic} partyMicOn={partyMicOn} />
         <PlaybackError player={deck.player} />
         {deck.guideError && <p className="k-deck__error" role="alert">{deck.guideError}</p>}
       </div>

@@ -161,9 +161,6 @@
 .k-guest__level { display: flex; flex-direction: column; gap: 8px; }
 .k-guest__level .k-micro { display: flex; justify-content: space-between; gap: 12px; }
 .k-guest__level .k-meter { --meter-height: 14px; }
-.k-guest__level-words { font: 400 11px/1.3 var(--font-mono); letter-spacing: 0; text-transform: none; }
-.k-guest__level-words[data-tone='good'] { color: var(--green); }
-.k-guest__level-words[data-tone='loud'] { color: var(--red); }
 .k-guest__line { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .k-guest__line .k-micro { font-size: 9px; }
 .k-guest__line-text { display: flex; align-items: center; gap: 7px; font: 700 18px/1.35 var(--font-ui); color: var(--text-2); text-wrap: balance; }

@@ -209,7 +209,7 @@ export function SongPage({ api, songId }: { api: ApiClient; songId: string }) {
           </div>
         )}
       </div>
-      {ready && <Deck deck={deck} songId={songId} url={audioUrl} />}
+      {ready && <Deck deck={deck} songId={songId} url={audioUrl} partyMicOn={!!open?.mixer?.hostMicEnabled} />}
       <Dialog
         open={deleting}
         tone="danger"

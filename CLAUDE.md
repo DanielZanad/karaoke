@@ -223,6 +223,10 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **Not in the design, added:** the settings menu (choose a microphone, turn it off), the "add a song" button, and the dialogs for leaving and for removing a song.
   - **Left out:** the drawn browser prompt (the browser shows its own).
   - **Removed:** the old guest page. `styles.css` now holds only element rules, for 6.8 to remove.
+- **Microphone test on the song page**, asked for by the owner, done on 2026-12-18 (`feature/host-mic-test`). Not in `docs/design.pen`.
+  - "Test my mic" sits under the player's faders, also in full screen. The host hears their voice over the song through the same processing as the party's mixer, with the level, volume and choice of microphone. Closing the panel keeps the mic on; leaving the song turns it off.
+  - The microphone and volume are kept in the browser (`src/rtc/hostMic.ts`), and the party's mixer starts from them.
+  - The full screen's exit button moved to the window's top right corner.
 - Next: 6.8 States and polish.
 
 #### Objectives

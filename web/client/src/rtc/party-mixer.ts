@@ -1,5 +1,6 @@
 import type { Socket } from 'socket.io-client';
 import { ask, type MicSnapshot, type MicState, type RtcSignal } from '../party/socket';
+import { loadHostMic, openHostMic, saveHostMic, voiceCompressor } from './hostMic';
 import { meterPosition, roundTripMs } from './meters';
 
 /** How often the round trip to each phone is measured. */
@@ -59,7 +60,7 @@ export class PartyMixer {
   private guideElement: HTMLAudioElement | null = null;
   private readonly meters: Record<MixerBus, AnalyserNode>;
   /** Fader positions, kept here so they outlive the panel that shows them. */
-  readonly levels: MixerLevels = { music: 1, guide: 0, voices: 1, master: 1, hostMic: 0.8 };
+  readonly levels: MixerLevels = { music: 1, guide: 0, voices: 1, master: 1, hostMic: loadHostMic().volume };
   private latencyTimer: ReturnType<typeof setInterval> | undefined;
   private hostMicStream: MediaStream | null = null;
   private hostMicSource: MediaStreamAudioSourceNode | null = null;
@@ -81,11 +82,7 @@ export class PartyMixer {
     this.guideGain = this.context.createGain();
     this.guideGain.gain.value = this.levels.guide;
     this.guideGain.connect(this.master);
-    const compressor = this.context.createDynamicsCompressor();
-    compressor.threshold.value = -18;
-    compressor.ratio.value = 4;
-    compressor.attack.value = 0.005;
-    compressor.release.value = 0.15;
+    const compressor = voiceCompressor(this.context);
     compressor.connect(this.master);
     this.voiceBus = this.context.createGain();
     this.voiceBus.connect(compressor);
@@ -162,6 +159,7 @@ export class PartyMixer {
 
   setLevel(fader: keyof MixerLevels, value: number): void {
     this.levels[fader] = value;
+    if (fader === 'hostMic') saveHostMic({ volume: value });
     const gain = {
       music: this.instrumentalGain,
       guide: this.guideGain,
@@ -243,9 +241,9 @@ export class PartyMixer {
 
   async enableHostMic(): Promise<void> {
     this.disableHostMic();
-    this.hostMicStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
-    });
+    // The song page's microphone test may have changed it meanwhile.
+    this.setLevel('hostMic', loadHostMic().volume);
+    this.hostMicStream = await openHostMic();
     this.hostMicSource = this.context.createMediaStreamSource(this.hostMicStream);
     this.hostMicAnalyser = this.context.createAnalyser();
     this.hostMicAnalyser.fftSize = 1024;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError, type PartySong, type Playback, type QueueItem } from '../api';
 import type { GuestMicStatus } from '../rtc/guest-microphone';
 import {
-  banner, codeFromScan, joinProblem, levelText, micFace, ownRequests, picks, placeText, positionAtSnapshot, previewFacts,
+  banner, codeFromScan, joinProblem, micFace, ownRequests, picks, placeText, positionAtSnapshot, previewFacts,
   requestsText, signalBars, turns, waitText,
 } from './guest';
 
@@ -93,11 +93,8 @@ describe('microphone', () => {
     expect(banner(mic({ latencyMs: 240 }), true)?.body).toContain('late');
     expect(banner(mic({ enabled: false, mixerAvailable: false }), true)).toBeNull();
   });
-  it('reads levels and signal', () => {
+  it('reads the signal', () => {
     expect([20, 120, 240, 900].map(signalBars)).toEqual([4, 3, 2, 1]);
-    expect(levelText(0.25)).toEqual({ text: '−12 dB · good', tone: 'good' });
-    expect([0, 0.001, 0.01, 0.9].map((rms) => levelText(rms).tone)).toEqual(['idle', 'idle', 'idle', 'loud']);
-    expect(levelText(1).text).toBe('0 dB · too loud');
   });
 });
 

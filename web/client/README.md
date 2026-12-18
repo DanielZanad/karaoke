@@ -14,7 +14,9 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
 - **Song** (`/songs/<id>`): the preparing steps, or what failed and what to do about it; then the
   player. It has the synchronized lyrics with a timing shift, the lyrics versions (LRCLIB and the
   vocals transcript), and the deck: VU meters, a waveform to seek in, and faders for the guide vocal
-  (the original voice, downloaded only when its fader is raised) and the master. **Full screen** (the
+  (the original voice, downloaded only when its fader is raised) and the master. **Test my mic** plays
+  this computer's microphone over the song, processed as in the party; the party's mixer keeps the
+  microphone and volume chosen there (`src/rtc/hostMic.ts`). **Full screen** (the
   button or F; Esc leaves) enlarges the lyrics and moves the cover and details to the right. The code
   is in `src/song`. Old `/?song=<id>` links redirect here.
 - **Lyrics editor** (`/songs/<id>/lyrics`): time lines by tapping along, dragging them on the timeline,
@@ -113,5 +115,7 @@ None of this can be automated; run it with the PC and at least two phones on the
 6. Lock a phone for 30 s, then unlock: the mic recovers by itself, or the page says why.
 7. Turn the phone's Wi-Fi off and on: it reconnects. Reload the host tab and start the audio
    again: the guests reconnect and host mutes still apply.
-8. On `/join`, tap **Scan QR code instead** and scan the code on the TV, on an iPhone too.
-9. Repeat on iOS Safari and Android Chrome, and from mobile data with TURN configured.
+8. On a song page, press **Test my mic**, play the song and sing: your voice is heard over it, without
+   whistling or a distracting delay. Try it with speakers and with headphones.
+9. On `/join`, tap **Scan QR code instead** and scan the code on the TV, on an iPhone too.
+10. Repeat on iOS Safari and Android Chrome, and from mobile data with TURN configured.
