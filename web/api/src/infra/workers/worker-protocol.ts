@@ -75,6 +75,31 @@ const UNAVAILABLE_PATTERNS = [
   /copyright/i,
 ];
 
+/** YouTube's bot check: it passes later, or with a signed-in browser's cookies. */
+const SIGN_IN_PATTERN = /sign in to confirm you.{1,3}re not a bot/i;
+
+/** yt-dlp's options for one video, written to stdout. */
+export function ytDlpArguments(
+  videoId: string,
+  cookiesFile: string | null,
+): string[] {
+  return [
+    '--no-playlist',
+    '--no-progress',
+    '--no-warnings',
+    // YouTube needs a JavaScript runtime. yt-dlp enables only Deno by
+    // default; this image has Node.
+    '--js-runtimes',
+    'node',
+    ...(cookiesFile ? ['--cookies', cookiesFile] : []),
+    '--format',
+    'bestaudio/best',
+    '--output',
+    '-',
+    `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+  ];
+}
+
 /** Maps yt-dlp/FFmpeg exit information to a contract failure code. */
 export function classifyAcquisitionExit(input: {
   downloadCode: number | null;
@@ -82,12 +107,23 @@ export function classifyAcquisitionExit(input: {
   downloaderStderr: string;
   ffmpegStderr: string;
 }): JobFailure {
+  // When the download fails, FFmpeg only complains about its empty input, so
+  // yt-dlp has the reason. The exception is FFmpeg stopping first, which
+  // yt-dlp reports as a broken pipe.
+  const downloaderFirst =
+    input.downloadCode !== 0 && !/broken pipe/i.test(input.downloaderStderr);
   const detail = (
-    input.ffmpegStderr ||
-    input.downloaderStderr ||
+    (downloaderFirst
+      ? input.downloaderStderr || input.ffmpegStderr
+      : input.ffmpegStderr || input.downloaderStderr) ||
     'media acquisition failed'
   ).slice(-1500);
   if (input.downloadCode !== 0) {
+    if (SIGN_IN_PATTERN.test(input.downloaderStderr))
+      return new JobFailure(
+        'YOUTUBE_SIGN_IN_REQUIRED',
+        'YouTube asked this server to prove it is not a bot. Try again later, or add YouTube cookies to the server (see docs/self-hosting.md).',
+      );
     if (
       UNAVAILABLE_PATTERNS.some((pattern) =>
         pattern.test(input.downloaderStderr),

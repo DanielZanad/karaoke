@@ -6,3 +6,4 @@
 .env
 .env.*.local
 storage
+infra/youtube

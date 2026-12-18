@@ -198,8 +198,11 @@ services:
       YOUTUBE_ACQUISITION_TIMEOUT_MS: ${YOUTUBE_ACQUISITION_TIMEOUT_MS:-1200000}
       YOUTUBE_ACQUISITION_CONSUMER: karaoke-youtube-acquirer-1
       WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-60000}
+      YOUTUBE_COOKIES_FILE: /run/youtube/cookies.txt
     stop_grace_period: 30s
     volumes:
+      # Optional cookies.txt for YouTube's bot check (docs/self-hosting.md).
+      - ./youtube:/run/youtube:ro
       - ${STORAGE_DIR:-../storage}:/app/storage
     depends_on:
       api:
