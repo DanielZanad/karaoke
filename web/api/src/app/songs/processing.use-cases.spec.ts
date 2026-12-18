@@ -169,7 +169,7 @@ describe('ProcessingUseCases', () => {
     });
   });
 
-  it('allows manual retry only for failed jobs with attempts left', async () => {
+  it('allows manual retry only for failed jobs', async () => {
     const env = await uploaded();
     await expect(env.processing.retry(env.jobId)).rejects.toBeInstanceOf(
       ProcessingJobConflictError,
@@ -184,6 +184,28 @@ describe('ProcessingUseCases', () => {
       status: 'QUEUED',
       attempt: 2,
     });
+  });
+
+  it('stops retrying by itself at the limit, but a person can go on', async () => {
+    const env = await uploaded();
+    const fail = (attempt: number) =>
+      env.processing.handleWorkerStatus(env.jobId, {
+        status: 'FAILED',
+        attempt,
+        errorCode: 'DEMUCS_FAILED',
+        errorMessage: 'out of memory',
+      });
+    await fail(1);
+    await fail(2);
+    expect(await fail(3)).toMatchObject({ status: 'FAILED', attempt: 3 });
+    expect(await env.processing.retry(env.jobId)).toMatchObject({
+      status: 'QUEUED',
+      attempt: 4,
+      maxAttempts: 4,
+    });
+    expect(env.audioJobs.at(-1)).toMatchObject({ attempt: 4, maxAttempts: 4 });
+    // One request gives one more attempt, not a new series.
+    expect(await fail(4)).toMatchObject({ status: 'FAILED', attempt: 4 });
   });
 
   it('fails stalled jobs and retries them', async () => {

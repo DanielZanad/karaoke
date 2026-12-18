@@ -168,7 +168,7 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
 | 6.1 Foundations ✅ | `feature/redesign-foundations` | Tokens as CSS variables, self-hosted fonts and icons. The base components: Button (tones and states), Icon Button, Play Button, Input, Search Field, Toggle, Code Cell, Nav Item, Status Badge, Level Meter, Avatar, Artwork, Slider and Dialog. A development-only page shows them all next to the Pencil export. |
 | 6.2 Shell and sign-in ✅ | `feature/redesign-shell` | Sidebar (navigation, your parties, live session card, user menu) and its collapsed rail, the routing for the new pages, the Playback Bar, the sign-in / first-account screen, and the Parties page with `GET /parties`. |
 | 6.3 Library and search ✅ | `feature/redesign-library` | The Music Library page: search, filters, results with add → downloading → in library, the preparing card, up next, recently added, the library list with delete, and upload. |
-| 6.4 Song player | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
+| 6.4 Song player ✅ | `feature/redesign-player` | Header with badges, lyrics panel, "Choose lyrics" panel (LRCLIB and the transcript), timing shift controls, the deck (meters, transport, guide vocal and master faders), and processing and failure states. |
 | 6.5 Lyrics editor | `feature/redesign-editor` | The editor in the new system: timelines, lines, preview, the Lyrics Version list, undo and save. The keyboard shortcuts stay. |
 | 6.6 Host party stage | `feature/redesign-stage` | Session header with join card and QR code, the stage, microphone cards (live, muted, connecting, offline, with latency), the queue (drag, remove with undo, add a song for someone), the mixer, close party, and the full-screen TV stage. |
 | 6.7 Guest flow | `feature/redesign-guest` | `/join` with code boxes, name, microphone permission, live, muted, weak connection with retry, "your next song", adding a song from the library (with its guest route), and the error states (wrong code, party ended, microphone blocked). |
@@ -191,7 +191,14 @@ Each stage is its own branch (`feature/redesign-<stage>`), merged into `main` wi
   - **Shared data:** the shell loads the library once (`useLibrary`) and passes it to the pages through the router's outlet.
   - **Left out:** view counts, year and the verified mark (the API doesn't return them), the GPU name and ETA (the worker doesn't report them), and "over 15 min" (the server's limit is configurable).
   - **Old search:** `SongSearch.tsx` stays for the party page until stage 6.6.
-- Next: 6.4 Song player.
+- **6.4** done on 2026-12-18. The code is in `web/client/src/song`.
+  - **Player (`/songs/:id`):** the header with status badges, the lyrics (click a line to jump to it), the timing shift, and the "Choose lyrics" panel with the LRCLIB versions and the transcript.
+  - **Deck:** VU meters, a waveform to seek in, transport, and the guide vocal and master faders. The vocals track (tens of MB) is downloaded only when the guide fader is raised, and is kept within 80 ms of the instrumental.
+  - **Preparing and failed:** the steps with the elapsed time, the likely cause and what to do, and the worker's status.
+  - **API change:** "Try again" now works after the last automatic attempt. The limit of 3 applies only to automatic retries.
+  - **Left out:** "On the mic", the microphone mix and "Next song" (they belong to a party, stage 6.6), and the GPU name and ETA (the worker doesn't report them).
+  - **Old lyrics picker:** `LyricsPicker.tsx` stays for the party page until stage 6.6.
+- Next: 6.5 Lyrics editor.
 
 #### Objectives
 - **Every screen in the table above** uses the design's tokens and components. None keeps the old look.

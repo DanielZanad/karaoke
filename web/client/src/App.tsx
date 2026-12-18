@@ -10,9 +10,9 @@ import { PartyProvider } from './party/PartyContext';
 import { PartiesPage } from './parties/PartiesPage';
 import { LibraryPage } from './library/LibraryPage';
 import { SearchPage } from './library/SearchPage';
-import { SongPage } from './pages/legacy';
 import { AppShell } from './shell/AppShell';
 import { legacyRedirect } from './shell/nav';
+import { SongPage } from './song/SongPage';
 import { Button, CodeField } from './ui';
 import { PARTY_CODE_LENGTH } from './ui/logic';
 import './App.css';
@@ -100,7 +100,7 @@ function SignedIn({ api, session, onSignOut }: { api: ApiClient; session: Sessio
         <Route element={<AppShell api={api} session={session} onSignOut={onSignOut} />}>
           <Route index element={<LibraryPage api={api} />} />
           <Route path="search" element={<SearchPage api={api} />} />
-          <Route path="songs/:songId" element={<SongRoute api={api} onUnauthorized={onSignOut} />} />
+          <Route path="songs/:songId" element={<SongRoute api={api} />} />
           <Route path="songs/:songId/lyrics" element={<LyricsRoute api={api} onUnauthorized={onSignOut} />} />
           <Route path="parties" element={<PartiesPage />} />
           <Route path="party/:partyId" element={<PartyRoute api={api} />} />
@@ -111,19 +111,9 @@ function SignedIn({ api, session, onSignOut }: { api: ApiClient; session: Sessio
   );
 }
 
-function SongRoute({ api, onUnauthorized }: { api: ApiClient; onUnauthorized: () => void }) {
+function SongRoute({ api }: { api: ApiClient }) {
   const { songId = '' } = useParams();
-  const navigate = useNavigate();
-  return (
-    <SongPage
-      key={songId}
-      api={api}
-      songId={songId}
-      onUnauthorized={onUnauthorized}
-      onDeleted={() => navigate('/')}
-      onEditLyrics={() => navigate(`/songs/${songId}/lyrics`)}
-    />
-  );
+  return <SongPage key={songId} api={api} songId={songId} />;
 }
 
 function LyricsRoute({ api, onUnauthorized }: { api: ApiClient; onUnauthorized: () => void }) {

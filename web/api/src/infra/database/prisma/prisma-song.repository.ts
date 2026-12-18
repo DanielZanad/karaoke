@@ -443,6 +443,7 @@ export class PrismaSongRepository implements SongRepository {
   async resetYouTubeAcquisitionForRetry(input: {
     id: string;
     fromAttempt: number;
+    maxAttempts: number;
     storageKey: string;
   }): Promise<AcquisitionContext | null> {
     const updated = await this.prisma.youTubeAcquisitionJob.updateMany({
@@ -450,6 +451,7 @@ export class PrismaSongRepository implements SongRepository {
       data: {
         status: 'QUEUED',
         attempt: input.fromAttempt + 1,
+        maxAttempts: input.maxAttempts,
         progress: 0,
         storageKey: input.storageKey,
         errorCode: null,
@@ -852,12 +854,14 @@ export class PrismaSongRepository implements SongRepository {
   async resetProcessingJobForRetry(input: {
     id: string;
     fromAttempt: number;
+    maxAttempts: number;
   }): Promise<ProcessingJobContext | null> {
     const updated = await this.prisma.processingJob.updateMany({
       where: { id: input.id, status: 'FAILED', attempt: input.fromAttempt },
       data: {
         status: 'QUEUED',
         attempt: input.fromAttempt + 1,
+        maxAttempts: input.maxAttempts,
         progress: 0,
         errorCode: null,
         errorMessage: null,

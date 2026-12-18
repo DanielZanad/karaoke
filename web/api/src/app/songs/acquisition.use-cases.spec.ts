@@ -173,6 +173,29 @@ describe('AcquisitionUseCases', () => {
     expect(env.acquisitionJobs.at(-1)?.storageKey).toContain('attempt-2');
   });
 
+  it('lets a person retry a download past the automatic limit', async () => {
+    const env = makeSongs();
+    env.videos.video = video();
+    const { job } = await env.acquisitions.acquire(null, VIDEO, true);
+    await expect(env.acquisitions.retry(job.id)).rejects.toMatchObject({
+      code: 'RETRY_NOT_ALLOWED',
+    });
+    for (const attempt of [1, 2, 3])
+      await env.acquisitions.handleWorkerStatus(job.id, {
+        status: 'FAILED',
+        attempt,
+        errorCode: 'YOUTUBE_DOWNLOAD_FAILED',
+        errorMessage: 'network',
+      });
+    const again = await env.acquisitions.retry(job.id);
+    expect(again.job).toMatchObject({
+      status: 'QUEUED',
+      attempt: 4,
+      maxAttempts: 4,
+    });
+    expect(env.acquisitionJobs.at(-1)?.storageKey).toContain('attempt-4');
+  });
+
   it('sends a waiting acquisition again only when the queue lost it', async () => {
     const env = makeSongs();
     env.videos.video = video();

@@ -340,6 +340,7 @@ export class InMemorySongRepository implements SongRepository {
     this.touch(job, {
       status: 'QUEUED',
       attempt: input.fromAttempt + 1,
+      maxAttempts: input.maxAttempts,
       progress: 0,
       storageKey: input.storageKey,
       errorCode: null,
@@ -603,13 +604,18 @@ export class InMemorySongRepository implements SongRepository {
     return { ...job };
   }
 
-  async resetProcessingJobForRetry(input: { id: string; fromAttempt: number }) {
+  async resetProcessingJobForRetry(input: {
+    id: string;
+    fromAttempt: number;
+    maxAttempts: number;
+  }) {
     const job = this.jobs.get(input.id);
     if (!job || job.status !== 'FAILED' || job.attempt !== input.fromAttempt)
       return null;
     this.touch(job, {
       status: 'QUEUED',
       attempt: input.fromAttempt + 1,
+      maxAttempts: input.maxAttempts,
       progress: 0,
       errorCode: null,
       errorMessage: null,

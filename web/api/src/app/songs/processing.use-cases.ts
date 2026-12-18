@@ -177,17 +177,22 @@ export class ProcessingUseCases {
     );
   }
 
-  /** Manual retry of a failed job (also used by the automatic policy). */
+  /**
+   * Retries a failed job. The attempt limit only stops automatic retries
+   * (`retryIfTransient`): a person may ask for one more attempt at any time,
+   * e.g. after freeing GPU memory.
+   */
   async retry(id: string): Promise<ProcessingJobRecord> {
     const { job } = await this.getJob(id);
-    if (job.status !== 'FAILED' || job.attempt >= job.maxAttempts)
+    if (job.status !== 'FAILED')
       throw new ProcessingJobConflictError(
-        'Job is not failed or has reached its retry limit',
+        'Only failed jobs can be retried',
         'RETRY_NOT_ALLOWED',
       );
     const reset = await this.songs.resetProcessingJobForRetry({
       id,
       fromAttempt: job.attempt,
+      maxAttempts: Math.max(job.maxAttempts, job.attempt + 1),
     });
     if (!reset)
       throw new ProcessingJobConflictError(

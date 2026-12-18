@@ -11,8 +11,11 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
   and removes the vocals while the page shows the progress. Only results from channels in the
   server's `YOUTUBE_ALLOWED_CHANNEL_IDS` can be added. Next to the results: the song being prepared
   and the party's next songs. Both pages are in `src/library`.
-- **Song** (`/songs/<id>`): download and separation progress, then the instrumental with synchronized
-  lyrics; the lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
+- **Song** (`/songs/<id>`): the preparing steps, or what failed and what to do about it; then the
+  player. It has the synchronized lyrics with a timing shift, the lyrics versions (LRCLIB and the
+  vocals transcript), and the deck: VU meters, a waveform to seek in, and faders for the guide vocal
+  (the original voice, downloaded only when its fader is raised) and the master. The code is in
+  `src/song`. The lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
 - **Parties** (`/parties`): the host's parties (open and closed), starting one with its rules, copying
   the join link, and closing a party.
 - **Host party** (`/party/<id>`), on the PC connected to the speakers: room code and QR code, the
@@ -30,7 +33,7 @@ below 1360 px) and the **Playback Bar**, which shows the open party's song on ev
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing, player, library and search, shell wording, socket URLs, design-system helpers
+npm test               # lyric timing, player, library and search, song page, shell wording, socket URLs, design-system helpers
 npm run build
 ```
 

@@ -1,10 +1,10 @@
-import { ArrowDownWideNarrow, AudioLines, ChevronDown, Ellipsis, LibraryBig, Search, ServerOff, Trash2, Upload } from 'lucide-react';
+import { ArrowDownWideNarrow, AudioLines, ChevronDown, Ellipsis, LibraryBig, Search, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { ApiClient, Song } from '../api';
 import { useParty } from '../party/PartyContext';
 import { Artwork, Button, Chip, Dialog, StatusBadge } from '../ui';
-import { useWorkersHealth, workerNotice, type WorkerNotice, type WorkersHealth } from '../workers';
+import { useWorkersHealth, workerNotice, type WorkersHealth } from '../workers';
 import {
   groupCounts,
   libraryFacts,
@@ -17,6 +17,7 @@ import {
 } from './library';
 import { UploadCard } from './UploadCard';
 import { useShellLibrary } from './useLibrary';
+import { WorkerBanner } from './WorkerBanner';
 import './Library.css';
 
 const FILTERS: Array<{ key: LibraryFilter; label: string }> = [
@@ -25,19 +26,6 @@ const FILTERS: Array<{ key: LibraryFilter; label: string }> = [
   { key: 'preparing', label: 'Preparing' },
   { key: 'failed', label: 'Failed' },
 ];
-
-function WorkerBanner({ notice }: { notice: WorkerNotice }) {
-  return (
-    <div className="k-banner" role="status">
-      <ServerOff size={18} aria-hidden />
-      <div className="k-banner__text">
-        <p className="k-banner__title">{notice.title}</p>
-        <p className="k-banner__body">{notice.body}</p>
-      </div>
-      {notice.lastSeen && <span className="k-micro k-banner__meta">{notice.lastSeen}</span>}
-    </div>
-  );
-}
 
 function SongRow({
   song,

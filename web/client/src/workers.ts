@@ -3,6 +3,8 @@ import type { ApiClient, Song } from './api';
 
 export interface WorkerHealth {
   online: boolean;
+  /** Workers that have ever listened to this queue. */
+  consumers?: number;
   /** Milliseconds since the worker was last seen; null if it never started. */
   lastSeenMs: number | null;
   waiting: number | null;
@@ -12,20 +14,6 @@ export interface WorkerHealth {
 export interface WorkersHealth {
   audio: WorkerHealth;
   youtube: WorkerHealth;
-}
-
-/**
- * Explains why songs are not moving when the worker they wait for is not
- * running: YouTube downloads need the acquirer, vocal removal the audio worker.
- */
-export function workerWarning(health: WorkersHealth | null, playbacks: Array<Song['playback']>): string | null {
-  if (!health) return null;
-  const missing: string[] = [];
-  if (playbacks.includes('DOWNLOADING') && !health.youtube.online) missing.push('YouTube downloader');
-  if (playbacks.some((playback) => playback === 'QUEUED' || playback === 'RUNNING') && !health.audio.online)
-    missing.push('audio worker');
-  if (missing.length === 0) return null;
-  return `The ${missing.join(' and the ')} ${missing.length > 1 ? 'are' : 'is'} not running, so songs are waiting. Start the server's "worker" profile (see docs/self-hosting.md).`;
 }
 
 export interface WorkerNotice {
@@ -61,10 +49,10 @@ export function workerNotice(health: WorkersHealth | null, playbacks: Array<Song
   };
 }
 
-/** Polls worker health while any of the given songs is still in progress; null otherwise. */
-export function useWorkersHealth(api: ApiClient, playbacks: Array<Song['playback']>): WorkersHealth | null {
+/** Polls worker health while any of the given songs is still in progress, or `always`; null otherwise. */
+export function useWorkersHealth(api: ApiClient, playbacks: Array<Song['playback']>, always = false): WorkersHealth | null {
   const [health, setHealth] = useState<WorkersHealth | null>(null);
-  const pending = playbacks.some((playback) => ['DOWNLOADING', 'QUEUED', 'RUNNING'].includes(playback));
+  const pending = always || playbacks.some((playback) => ['DOWNLOADING', 'QUEUED', 'RUNNING'].includes(playback));
   useEffect(() => {
     if (!pending) return;
     let active = true;
@@ -81,8 +69,4 @@ export function useWorkersHealth(api: ApiClient, playbacks: Array<Song['playback
     };
   }, [api, pending]);
   return pending ? health : null;
-}
-
-export function useWorkerWarning(api: ApiClient, playbacks: Array<Song['playback']>): string | null {
-  return workerWarning(useWorkersHealth(api, playbacks), playbacks);
 }
