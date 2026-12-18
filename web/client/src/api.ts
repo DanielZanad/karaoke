@@ -16,12 +16,22 @@ export interface ProcessingJob {
   maxAttempts: number;
   errorCode: string | null;
   errorMessage: string | null;
+  /** Reported for vocal-separation jobs only, not for YouTube downloads. */
+  startedAt?: string | null;
+  finishedAt?: string | null;
 }
 
 export interface Song {
   id: string;
   title: string;
   artist: string | null;
+  album: string | null;
+  /** `youtube`, or `user-upload` (and other metadata providers) for files. */
+  source: string;
+  /** The video id of songs added from YouTube. */
+  sourceId: string | null;
+  createdAt: string;
+  audioAssets: Array<{ role: string; sizeBytes: number }>;
   durationMs: number | null;
   thumbnailUrl: string | null;
   playback: 'READY' | 'DOWNLOADING' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'NO_AUDIO';
@@ -200,6 +210,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The error for a failed response; `body` is null when it wasn't JSON (a proxy's page). */
+function failure(status: number, body: { message?: string | string[]; errorCode?: string } | null): ApiError {
+  const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+  return new ApiError(status, body?.errorCode, message ?? `Request failed (${status})`);
+}
+
 export class ApiClient {
   constructor(private readonly token: string | null) {}
 
@@ -211,10 +227,7 @@ export class ApiClient {
     const body = (await response.json().catch(() => null)) as
       | (T & { message?: string | string[]; errorCode?: string })
       | null;
-    if (!response.ok) {
-      const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
-      throw new ApiError(response.status, body?.errorCode, message ?? `Request failed (${response.status})`);
-    }
+    if (!response.ok) throw failure(response.status, body);
     return body as T;
   }
 
@@ -236,10 +249,30 @@ export class ApiClient {
     });
   }
 
-  upload(form: FormData) {
-    return this.request<{ duplicate: boolean; song: Song }>('/songs/uploads', {
-      method: 'POST',
-      body: form,
+  /**
+   * Uploads an audio file. Uses XMLHttpRequest because `fetch` cannot report
+   * upload progress; `onProgress` gets the sent share, from 0 to 1.
+   */
+  upload(form: FormData, onProgress?: (sent: number) => void) {
+    return new Promise<{ duplicate: boolean; song: Song }>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', `${API_URL}/songs/uploads`);
+      if (this.token) request.setRequestHeader('authorization', `Bearer ${this.token}`);
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total);
+      };
+      request.onload = () => {
+        let body = null;
+        try {
+          body = JSON.parse(request.responseText);
+        } catch {
+          // Not JSON: a proxy's error page.
+        }
+        if (request.status >= 200 && request.status < 300 && body) resolve(body);
+        else reject(failure(request.status, body));
+      };
+      request.onerror = () => reject(new Error('The upload was interrupted. Check the connection and try again.'));
+      request.send(form);
     });
   }
 

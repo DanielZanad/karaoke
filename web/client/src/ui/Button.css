@@ -23,7 +23,7 @@
 .k-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .k-btn--block { display: flex; width: 100%; }
 .k-btn__icon { flex: none; }
-.k-btn__label { overflow: hidden; text-overflow: ellipsis; }
+.k-btn__label { overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .k-btn[aria-busy='true'] { cursor: progress; }
 
 .k-btn--icon { width: 36px; height: 36px; padding: 0; }

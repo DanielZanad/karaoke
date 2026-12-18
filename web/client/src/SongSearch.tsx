@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ApiError, type ApiClient, type SongSearchCandidate } from './api';
+import type { ApiClient, SongSearchCandidate } from './api';
+import { searchErrorText } from './library/search';
 import { formatTime } from './lyrics';
 
 export interface PickedSong {
@@ -7,17 +8,9 @@ export interface PickedSong {
   title: string;
 }
 
-function searchErrorText(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.errorCode === 'YOUTUBE_NOT_CONFIGURED')
-      return 'YouTube search is not configured on this server. Set YOUTUBE_API_KEY in the API settings.';
-    if (error.status === 401) return 'Your session expired. Sign in again.';
-  }
-  return error instanceof Error ? error.message : 'Something went wrong';
-}
-
 /**
- * Search YouTube by song name and add a result to the library. Adding a
+ * The party page's song search, with the old look until stage 6.6 (the Search
+ * page is `library/SearchPage.tsx`). Search YouTube by song name and add a result to the library. Adding a
  * result downloads its audio on the server and separates the vocals from the
  * instrumental; `onPick` is called with the song as soon as it exists (it
  * becomes playable when processing finishes).
