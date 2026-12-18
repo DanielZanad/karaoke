@@ -2,6 +2,7 @@ import { Activity, Mic, MicOff, SlidersHorizontal, Volume2, X } from 'lucide-rea
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Participant, PartySnapshot } from '../api';
 import type { OpenParty } from '../party/PartyContext';
+import { hostMicProblem, MAX_MIC_VOLUME } from '../rtc/hostMic';
 import type { MixerBus, PartyMixer } from '../rtc/party-mixer';
 import { timeOfDay } from '../shell/format';
 import { Avatar, Button, IconButton, LevelMeter, Slider, StatusBadge, Toggle } from '../ui';
@@ -10,7 +11,7 @@ import { mixesHere, receivesFrom, useMixer } from './Singer';
 import { latencyText, micsOff, micView, singersOf, type MicView } from './stage';
 
 /** Phones and wired microphones can be quieter than the music: their faders go past 100%. */
-const BOOST = 1.5;
+const BOOST = MAX_MIC_VOLUME;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 function errorText(error: unknown): string {
@@ -91,7 +92,7 @@ function MixerPopover({ party, mixer, onClose }: { party: OpenParty; mixer: Part
     try {
       await mixer.enableHostMic();
     } catch (caught) {
-      setError(`The microphone could not be used: ${errorText(caught)}`);
+      setError(hostMicProblem(caught));
     } finally {
       setBusy(false);
     }

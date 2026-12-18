@@ -34,3 +34,12 @@ export function meterPosition(rms: number): number {
   if (!(rms > 0)) return 0;
   return Math.max(0, Math.min(1, 1 - (20 * Math.log10(rms)) / FLOOR_DB));
 }
+
+/** `−12 dB · good` for an RMS level. Quiet rooms read `listening`. */
+export function levelText(rms: number): { text: string; tone: 'idle' | 'good' | 'loud' } {
+  const db = rms > 0 ? Math.round(20 * Math.log10(rms)) : -Infinity;
+  if (db < -48) return { text: 'listening', tone: 'idle' };
+  const value = `${db < 0 ? `−${-db}` : db} dB`;
+  if (db > -5) return { text: `${value} · too loud`, tone: 'loud' };
+  return db < -36 ? { text: `${value} · quiet`, tone: 'idle' } : { text: `${value} · good`, tone: 'good' };
+}

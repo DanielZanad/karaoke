@@ -21,11 +21,16 @@ export const VU_MAX = 47;
 /** 0 VU sits at this level, where the loud parts of a modern mix average out. */
 const ZERO_VU_DBFS = -14;
 
-/** The average level of some samples in VU. */
-export function vuLevel(samples: ArrayLike<number>): number {
+/** The average level of some samples: 0 is silence, 1 full scale. */
+export function rmsOf(samples: ArrayLike<number>): number {
   let sum = 0;
   for (let index = 0; index < samples.length; index += 1) sum += samples[index] * samples[index];
-  const rms = samples.length ? Math.sqrt(sum / samples.length) : 0;
+  return samples.length ? Math.sqrt(sum / samples.length) : 0;
+}
+
+/** The same in VU. */
+export function vuLevel(samples: ArrayLike<number>): number {
+  const rms = rmsOf(samples);
   return rms > 0 ? 20 * Math.log10(rms) - ZERO_VU_DBFS : -Infinity;
 }
 

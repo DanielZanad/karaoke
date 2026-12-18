@@ -133,15 +133,6 @@ export function signalBars(latencyMs: number): number {
   return latencyMs <= 60 ? 4 : latencyMs <= SLOW_MS ? 3 : latencyMs <= 300 ? 2 : 1;
 }
 
-/** `−12 dB · good` for an RMS level. Quiet rooms read `listening`. */
-export function levelText(rms: number): { text: string; tone: 'idle' | 'good' | 'loud' } {
-  const db = rms > 0 ? Math.round(20 * Math.log10(rms)) : -Infinity;
-  if (db < -48) return { text: 'listening', tone: 'idle' };
-  const value = `${db < 0 ? `−${-db}` : db} dB`;
-  if (db > -5) return { text: `${value} · too loud`, tone: 'loud' };
-  return db < -36 ? { text: `${value} · quiet`, tone: 'idle' } : { text: `${value} · good`, tone: 'good' };
-}
-
 // --- Picking songs ----------------------------------------------------------------------
 
 export type PickState =

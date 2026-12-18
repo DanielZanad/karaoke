@@ -4,6 +4,7 @@ import type { Socket } from 'socket.io-client';
 import { ApiClient, type Lyrics, type PartySnapshot, type QueueItem } from '../api';
 import { activeLineIndex, applyOffset } from '../lyrics';
 import { GuestMicrophone, type GuestMicStatus } from '../rtc/guest-microphone';
+import { LevelWords } from '../rtc/LevelWords';
 import { meterPosition } from '../rtc/meters';
 import { clock } from '../shell/format';
 import { firstNames, singersOf } from '../stage/stage';
@@ -11,7 +12,7 @@ import { Artwork, Avatar, Button, Dialog, IconButton, LevelMeter, StatusBadge } 
 import { useDismiss } from '../ui/useDismiss';
 import { AddSongScreen } from './AddSongScreen';
 import { AppBar } from './Brand';
-import { banner, levelText, micFace, placeText, positionAtSnapshot, signalBars, SLOW_MS, turns, waitText, type Banner } from './guest';
+import { banner, micFace, placeText, positionAtSnapshot, signalBars, SLOW_MS, turns, waitText, type Banner } from './guest';
 import { AllowMicScreen, BlockedScreen } from './MicScreens';
 import type { GuestSession } from './session';
 
@@ -146,22 +147,6 @@ function BannerCard({ value, onRetry }: { value: Banner; onRetry: () => void }) 
       {value.retry && <Button icon={RefreshCw} onClick={onRetry}>Retry</Button>}
     </div>
   );
-}
-
-/** The level in words; changes a few times a second, not on every frame. */
-function LevelWords({ mic, sending }: { mic: GuestMicrophone; sending: boolean }) {
-  const [value, setValue] = useState(levelText(0));
-  useEffect(() => {
-    if (!sending) return;
-    let peak = 0;
-    let reads = 0;
-    const timer = window.setInterval(() => {
-      peak = Math.max(peak * 0.8, mic.rms());
-      if (++reads % 4 === 0) setValue(levelText(peak));
-    }, 60);
-    return () => window.clearInterval(timer);
-  }, [mic, sending]);
-  return <span className="k-guest__level-words" data-tone={sending ? value.tone : 'idle'}>{sending ? value.text : 'not sending'}</span>;
 }
 
 /** The round mic button. Its rings swell with the voice. */
@@ -312,7 +297,7 @@ export function GuestRoom({
       <MicStage mic={mic} status={status} myTurn={myTurn} onTurnOn={turnOn} />
       {status.enabled && (
         <div className="k-guest__level">
-          <p className="k-micro">Input level<LevelWords mic={mic} sending={sending} /></p>
+          <p className="k-micro">Input level<LevelWords read={() => mic.rms()} sending={sending} /></p>
           <LevelMeter label="Your microphone level" read={() => (sending ? meterPosition(mic.rms()) : 0)} />
         </div>
       )}
