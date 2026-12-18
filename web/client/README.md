@@ -1,24 +1,33 @@
 # Karaoke web client
 
-Vite + React + TypeScript client for the MVP:
+Vite + React + TypeScript client, routed with `react-router`. Signed-in pages share the app shell
+(`src/shell`): the sidebar (pages, your parties, the live session, the account menu; an icon rail
+below 1360 px) and the **Playback Bar**, which shows the open party's song on every page.
 
-- **Library** (`/`): host sign-in and a **song search bar** (YouTube). Pick a result and the
-  server downloads its audio and removes the vocals; the player (`/?song=<id>`) shows download and
-  separation progress, then plays the instrumental with synchronized lyrics. Only results from
-  channels in the server's `YOUTUBE_ALLOWED_CHANNEL_IDS` can be added; uploading an audio file you
-  own is the alternative. Also: starting a party.
+- **Sign in** (any page while signed out): sign in, or create the host account on a fresh install.
+- **Library** (`/`, `/search`): a **song search bar** (YouTube). Pick a result and the server
+  downloads its audio and removes the vocals. Only results from channels in the server's
+  `YOUTUBE_ALLOWED_CHANNEL_IDS` can be added; uploading an audio file you own is the alternative.
+- **Song** (`/songs/<id>`): download and separation progress, then the instrumental with synchronized
+  lyrics; the lyrics editor is at `/songs/<id>/lyrics`. Old `/?song=<id>` links redirect here.
+- **Parties** (`/parties`): the host's parties (open and closed), starting one with its rules, copying
+  the join link, and closing a party.
 - **Host party** (`/party/<id>`), on the PC connected to the speakers: room code and QR code, the
-  queue (with the same search bar: a picked song joins the queue right away), the stage (instrumental plus lyrics, kept in sync with the party's playback state) and
-  the **live mixer**. The mixer combines music, guest microphones and an optional host mic, with
-  music, voice and master faders, plus per-guest volume, mute and level meters.
+  queue (with the same search bar: a picked song joins the queue right away), the stage (instrumental
+  plus lyrics, kept in sync with the party's playback state) and the **live mixer**. The mixer
+  combines music, guest microphones and an optional host mic, with music, voice and master faders,
+  plus per-guest volume, mute and level meters. `/party/<id>/stage` shows it without the shell.
+  The connection, mixer and music live in `party/PartyContext.tsx`, so they keep running while the
+  host visits other pages.
 - **Guest** (`/join/<code>`), on phones: join by name, see what is playing, and use the phone as
-  a wireless microphone (enable, mute, choose a device, check level and connection).
+  a wireless microphone (enable, mute, choose a device, check level and connection). `/join` asks
+  for the code.
 
 ```bash
 cp .env.example .env   # VITE_API_URL=/api (same-origin proxy), API_PROXY_TARGET
 npm install
 npm run dev            # https://localhost:5173 and https://<LAN IP>:5173 (self-signed)
-npm test               # lyric timing, socket URLs and design-system helpers
+npm test               # lyric timing, player, shell wording, socket URLs, design-system helpers
 npm run build
 ```
 

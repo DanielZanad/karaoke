@@ -7,6 +7,7 @@ import type {
 import type {
   ParticipantRecord,
   PartyRecord,
+  PartySummary,
   QueueItemRecord,
   QueueItemStatus,
   QueueSongSummary,
@@ -333,6 +334,46 @@ export class PrismaPartyRepository
 {
   constructor(private readonly prisma: PrismaService) {
     super(prisma);
+  }
+
+  async listHostParties(
+    hostUserId: string,
+    limit: number,
+  ): Promise<PartySummary[]> {
+    const rows = await this.prisma.party.findMany({
+      where: { hostUserId },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+    });
+    const ids = rows.map((row) => row.id);
+    if (ids.length === 0) return [];
+    const [guests, items] = await Promise.all([
+      this.prisma.participant.groupBy({
+        by: ['partyId', 'status'],
+        where: { partyId: { in: ids }, role: 'GUEST' },
+        _count: { _all: true },
+      }),
+      this.prisma.queueItem.groupBy({
+        by: ['partyId', 'status'],
+        where: { partyId: { in: ids }, status: { in: ['QUEUED', 'PLAYED'] } },
+        _count: { _all: true },
+      }),
+    ]);
+    const count = <T extends { partyId: string; _count: { _all: number } }>(
+      groups: T[],
+      partyId: string,
+      keep: (group: T) => boolean = () => true,
+    ) =>
+      groups
+        .filter((group) => group.partyId === partyId && keep(group))
+        .reduce((sum, group) => sum + group._count._all, 0);
+    return rows.map((row) => ({
+      party: toParty(row),
+      guestCount: count(guests, row.id),
+      activeGuestCount: count(guests, row.id, (g) => g.status !== 'LEFT'),
+      queuedCount: count(items, row.id, (g) => g.status === 'QUEUED'),
+      playedCount: count(items, row.id, (g) => g.status === 'PLAYED'),
+    }));
   }
 
   exclusive<T>(

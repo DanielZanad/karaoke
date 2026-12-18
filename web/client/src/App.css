@@ -1,0 +1,17 @@
+/* Small routes that have no screen of their own yet. */
+
+/* /party/:id/stage until stage 6.6 designs the TV view. */
+.k-stage-route { background: var(--bg); }
+.k-stage-route__bar { display: flex; padding: 12px 20px 0; }
+
+/* /join without a code, until stage 6.7 designs the guest flow. */
+.k-join { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 24px 16px; }
+.k-join p, .k-join h1 { margin: 0; }
+.k-join__card {
+  display: flex; flex-direction: column; gap: 16px;
+  width: min(400px, 100%);
+  padding: 28px 24px;
+  border-radius: var(--radius-xl); border: 1px solid var(--border); background: var(--bg-2);
+}
+.k-join__kicker { color: var(--green-muted); }
+.k-join__sub { font: 400 15px/1.5 var(--font-ui); color: var(--text-2); }

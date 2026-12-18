@@ -1,20 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Lyrics } from './api';
+import type { AudioPlayer } from './audio/player';
+import { usePlayerState } from './audio/usePlayer';
 import { activeLineIndex, applyOffset, formatOffset, formatTime, offsetForFirstLine } from './lyrics';
 
 export interface KaraokeViewProps {
-  audioUrl: string;
+  /** Plays the instrumental; it may outlive this view (the open party's player). */
+  player: AudioPlayer;
   lyrics: Lyrics | null;
   lyricsError: string | null;
-  /** Receives the <audio> element, e.g. to route it through the party mixer. */
-  onAudioElement?: (element: HTMLAudioElement) => void;
-  onPlay?: (positionMs: number) => void;
-  onPause?: (positionMs: number) => void;
-  onSeek?: (positionMs: number) => void;
-  onEnded?: () => void;
-  /** Start playing as soon as the audio can play (party playback already running). */
-  autoPlay?: boolean;
-  startAtMs?: number;
   /** When set, shows controls to shift the lyrics timing for this song. */
   onOffsetChange?: (offsetMs: number) => void;
 }
@@ -22,42 +16,16 @@ export interface KaraokeViewProps {
 const NUDGE_MS = 500;
 const MAX_OFFSET_MS = 120_000;
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong';
-}
-
-/** Instrumental player with synchronized, click-to-seek lyrics. */
+/** Synchronized, click-to-seek lyrics with the player's controls. */
 export function KaraokeView(props: KaraokeViewProps) {
-  const { audioUrl, lyrics, lyricsError, onAudioElement, autoPlay, startAtMs } = props;
-  const audio = useRef<HTMLAudioElement>(null);
+  const { player, lyrics, lyricsError } = props;
   const activeRef = useRef<HTMLLIElement>(null);
-  const callbacks = useRef(props);
-  callbacks.current = props;
-  const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [audioError, setAudioError] = useState<string | null>(null);
+  const { playing, position, duration, error: audioError } = usePlayerState(player);
   const offsetMs = lyrics?.offsetMs ?? 0;
   const rawLines = useMemo(() => (lyrics?.status === 'SYNCED' ? lyrics.lines : []), [lyrics]);
   const lines = useMemo(() => applyOffset(rawLines, offsetMs), [rawLines, offsetMs]);
   const setOffset = (next: number) =>
     props.onOffsetChange?.(Math.max(-MAX_OFFSET_MS, Math.min(MAX_OFFSET_MS, Math.round(next))));
-
-  useEffect(() => {
-    if (audio.current) onAudioElement?.(audio.current);
-  }, [onAudioElement]);
-
-  // Read the clock every frame while playing for smooth line timing.
-  useEffect(() => {
-    if (!playing) return;
-    let frame = 0;
-    const tick = () => {
-      if (audio.current) setPosition(audio.current.currentTime);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
 
   const active = activeLineIndex(lines, position * 1000);
 
@@ -65,50 +33,11 @@ export function KaraokeView(props: KaraokeViewProps) {
     activeRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [active]);
 
-  const toggle = () => {
-    const element = audio.current;
-    if (!element) return;
-    if (element.paused) element.play().catch((caught: unknown) => setAudioError(errorText(caught)));
-    else element.pause();
-  };
-  const seek = (seconds: number) => {
-    const element = audio.current;
-    if (!element) return;
-    element.currentTime = Math.min(Math.max(0, seconds), duration || seconds);
-    setPosition(element.currentTime);
-    callbacks.current.onSeek?.(Math.round(element.currentTime * 1000));
-  };
+  const toggle = () => player.toggle();
+  const seek = (seconds: number) => player.seek(seconds);
 
   return (
     <div className="karaoke">
-      <audio
-        ref={audio}
-        src={audioUrl}
-        // Web Audio outputs silence for cross-origin media without CORS.
-        crossOrigin="anonymous"
-        preload="auto"
-        onPlay={(event) => {
-          setPlaying(true);
-          callbacks.current.onPlay?.(Math.round(event.currentTarget.currentTime * 1000));
-        }}
-        onPause={(event) => {
-          setPlaying(false);
-          if (!event.currentTarget.ended)
-            callbacks.current.onPause?.(Math.round(event.currentTarget.currentTime * 1000));
-        }}
-        onEnded={() => {
-          setPlaying(false);
-          callbacks.current.onEnded?.();
-        }}
-        onLoadedMetadata={(event) => {
-          setDuration(event.currentTarget.duration);
-          if (startAtMs) event.currentTarget.currentTime = startAtMs / 1000;
-          if (autoPlay)
-            event.currentTarget.play().catch((caught: unknown) => setAudioError(errorText(caught)));
-        }}
-        onTimeUpdate={(event) => !playing && setPosition(event.currentTarget.currentTime)}
-        onError={() => setAudioError('The instrumental could not be loaded.')}
-      />
       <div className="lyrics" aria-live="off">
         {lyricsError && <p className="muted">Lyrics unavailable: {lyricsError}</p>}
         {!lyrics && !lyricsError && <p className="muted">Loading lyrics…</p>}
@@ -164,7 +93,7 @@ export function KaraokeView(props: KaraokeViewProps) {
           </button>
           <button
             onClick={() => {
-              const next = offsetForFirstLine(rawLines, (audio.current?.currentTime ?? position) * 1000);
+              const next = offsetForFirstLine(rawLines, player.currentTime() * 1000);
               if (next !== null) setOffset(next);
             }}
             title="Press while playing, right when the singing starts"

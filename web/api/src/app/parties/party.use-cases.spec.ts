@@ -32,6 +32,44 @@ describe('PartyUseCases', () => {
     expect(stored.tokenHash).not.toBe(session.participantToken);
   });
 
+  it("lists only the host's own parties, open ones first, with their counts", async () => {
+    const t = makeParties();
+    const first = await t.party({ name: 'First' });
+    t.advance(60_000);
+    const second = await t.party({ name: 'Second' });
+    t.advance(60_000);
+    const third = await t.party({ name: 'Third' });
+    await t.parties.closeParty(third.hostContext);
+    await t.parties.createParty(
+      { id: '00000000-0000-4000-8000-000000000002', displayName: 'Other' },
+      { name: 'Not mine' },
+    );
+
+    const bia = await t.guest(second.session.party.roomCode, 'Bia');
+    const jonas = await t.guest(second.session.party.roomCode, 'Jonas');
+    await t.parties.leaveParty(jonas.context);
+    const song = t.repository.addSong();
+    const other = t.repository.addSong();
+    await t.queue.addSong(bia.context, { songId: song.id });
+    await t.queue.addSong(second.hostContext, { songId: other.id });
+
+    const listed = await t.parties.listHostParties(host.id);
+    expect(listed.map((summary) => summary.party.name)).toEqual([
+      'Second',
+      'First',
+      'Third',
+    ]);
+    expect(listed[0]).toMatchObject({
+      guestCount: 2,
+      activeGuestCount: 1,
+      queuedCount: 2,
+      playedCount: 0,
+    });
+    expect(listed[1]).toMatchObject({ guestCount: 0, queuedCount: 0 });
+    expect(listed[2].party.status).toBe('CLOSED');
+    expect(first.session.party.id).toBe(listed[1].party.id);
+  });
+
   it('leaves the join URL to the client when no client URL is configured', async () => {
     for (const publicClientUrl of [null, '', '  ']) {
       const t = makeParties({ publicClientUrl });

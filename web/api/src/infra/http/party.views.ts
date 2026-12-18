@@ -3,6 +3,7 @@ import type {
   ParticipantRecord,
   PartyRecord,
   PartySnapshot,
+  PartySummary,
   PlaybackState,
   QueueItemRecord,
 } from '../../app/parties/party.types.js';
@@ -21,6 +22,19 @@ export function partyView(party: PartyRecord, joinUrl?: string | null) {
     createdAt: party.createdAt,
     closedAt: party.closedAt,
     ...(joinUrl === undefined ? {} : { joinUrl }),
+  };
+}
+
+export function partySummaryView(
+  summary: PartySummary,
+  joinUrl: string | null,
+) {
+  return {
+    ...partyView(summary.party, joinUrl),
+    guestCount: summary.guestCount,
+    activeGuestCount: summary.activeGuestCount,
+    queuedCount: summary.queuedCount,
+    playedCount: summary.playedCount,
   };
 }
 

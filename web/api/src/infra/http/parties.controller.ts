@@ -38,6 +38,7 @@ import {
 } from './auth.guards.js';
 import {
   participantView,
+  partySummaryView,
   partyView,
   playbackView,
   queueItemView,
@@ -84,6 +85,18 @@ export class PartiesController {
         maxQueuedPerParticipant: body?.maxQueuedPerParticipant,
       }),
     );
+  }
+
+  /** The signed-in host's parties, open ones first. */
+  @Get()
+  @UseGuards(UserAuthGuard)
+  async list(@CurrentUser() user: PublicUser) {
+    const parties = await this.parties.listHostParties(user.id);
+    return {
+      parties: parties.map((summary) =>
+        partySummaryView(summary, this.parties.joinUrl(summary.party.roomCode)),
+      ),
+    };
   }
 
   @Get('by-code/:roomCode')

@@ -1,5 +1,5 @@
 import { CircleAlert, type LucideIcon } from 'lucide-react';
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { cx } from './cx';
 import './TextField.css';
 
@@ -9,6 +9,8 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
   /** Replaces the hint, turns the field red and sets `aria-invalid`. */
   error?: ReactNode;
   icon?: LucideIcon;
+  /** Reaches the <input>, e.g. to focus it. */
+  ref?: Ref<HTMLInputElement>;
 };
 
 /** Labelled text input with an optional leading icon, hint and error (the design's Input). */

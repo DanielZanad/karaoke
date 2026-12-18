@@ -78,6 +78,17 @@ export interface ParticipantContext {
   participant: ParticipantRecord;
 }
 
+/** One of a host's parties, with the counts the party list shows. */
+export interface PartySummary {
+  party: PartyRecord;
+  /** Guests who ever joined, and those who have not left. */
+  guestCount: number;
+  activeGuestCount: number;
+  /** Songs waiting in the queue, and songs sung to the end. */
+  queuedCount: number;
+  playedCount: number;
+}
+
 export interface PartySnapshot {
   party: PartyRecord;
   self: ParticipantRecord;

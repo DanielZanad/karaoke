@@ -4,6 +4,7 @@ import type {
   ParticipantStatus,
   PartyRecord,
   PartySettings,
+  PartySummary,
   PlaybackState,
   QueueItemRecord,
   QueueItemStatus,
@@ -93,6 +94,8 @@ export interface PartyStore {
 }
 
 export interface PartyRepository extends PartyStore {
+  /** The host's most recent parties, newest first. */
+  listHostParties(hostUserId: string, limit: number): Promise<PartySummary[]>;
   /**
    * Runs `work` in a transaction holding an exclusive lock on the party, so
    * queue and playback mutations of one party are serialized.
