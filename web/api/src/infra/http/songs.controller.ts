@@ -29,7 +29,10 @@ import {
   ACQUISITION_USE_CASES,
 } from '../../app/songs/songs.module-tokens.js';
 import type { AcquisitionUseCases } from '../../app/songs/acquisition.use-cases.js';
-import type { SongRecord } from '../../app/songs/song.types.js';
+import type {
+  LyricsVersionRecord,
+  SongRecord,
+} from '../../app/songs/song.types.js';
 import { SongUseCases } from '../../app/songs/song.use-cases.js';
 import type { AssetUrlSigner } from '../auth/asset-url.signer.js';
 import { CurrentUser, MemberAuthGuard, UserAuthGuard } from './auth.guards.js';
@@ -132,6 +135,28 @@ export function parseRange(
   return { start, end };
 }
 
+function versionSummaryDto(version: LyricsVersionRecord) {
+  return {
+    id: version.id,
+    number: version.number,
+    provider: version.provider,
+    providerId: version.providerId,
+    status: version.status,
+    language: version.language,
+    offsetMs: version.offsetMs,
+    note: version.note,
+    basedOnVersionId: version.basedOnVersionId,
+    createdBy: version.createdBy?.displayName ?? null,
+    createdAt: version.createdAt,
+    lineCount: version.lines.length,
+    firstLineMs: version.lines.find((line) => line.text)?.timestampMs ?? null,
+    preview: version.lines
+      .filter((line) => line.text)
+      .slice(0, 2)
+      .map((line) => line.text),
+  };
+}
+
 @Controller('songs')
 export class SongsController {
   constructor(
@@ -225,8 +250,11 @@ export class SongsController {
   @Post(':songId/lyrics/refresh')
   @HttpCode(HttpStatus.OK)
   @UseGuards(UserAuthGuard)
-  refreshLyrics(@Param('songId', new ParseUUIDPipe()) songId: string) {
-    return this.songs.refreshLyrics(songId);
+  refreshLyrics(
+    @CurrentUser() user: PublicUser,
+    @Param('songId', new ParseUUIDPipe()) songId: string,
+  ) {
+    return this.songs.refreshLyrics(songId, user);
   }
 
   /** Up to six lyrics versions to choose from; `q` overrides the search text. */
@@ -244,10 +272,63 @@ export class SongsController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(UserAuthGuard)
   selectLyrics(
+    @CurrentUser() user: PublicUser,
     @Param('songId', new ParseUUIDPipe()) songId: string,
     @Body() body: { candidateId?: unknown } | undefined,
   ) {
-    return this.songs.selectLyrics(songId, body?.candidateId);
+    return this.songs.selectLyrics(songId, body?.candidateId, user);
+  }
+
+  /** Every lyrics version of the song, newest first (without their lines). */
+  @Get(':songId/lyrics/versions')
+  @UseGuards(UserAuthGuard)
+  async lyricsVersions(@Param('songId', new ParseUUIDPipe()) songId: string) {
+    const { activeVersionId, versions } =
+      await this.songs.lyricsVersions(songId);
+    return { activeVersionId, versions: versions.map(versionSummaryDto) };
+  }
+
+  /** One version with its lines (and plain text, to time unsynced lyrics). */
+  @Get(':songId/lyrics/versions/:versionId')
+  @UseGuards(UserAuthGuard)
+  async lyricsVersion(
+    @Param('songId', new ParseUUIDPipe()) songId: string,
+    @Param('versionId', new ParseUUIDPipe()) versionId: string,
+  ) {
+    const version = await this.songs.lyricsVersion(songId, versionId);
+    return {
+      ...versionSummaryDto(version),
+      lines: version.lines,
+      plainLyrics: version.plainLyrics,
+    };
+  }
+
+  /**
+   * Saves lyrics timed in the editor as a new active version:
+   * `{ lines: [{ timestampMs, text }], basedOnVersionId?, note? }`.
+   */
+  @Post(':songId/lyrics/versions')
+  @UseGuards(UserAuthGuard)
+  saveLyricsVersion(
+    @CurrentUser() user: PublicUser,
+    @Param('songId', new ParseUUIDPipe()) songId: string,
+    @Body()
+    body:
+      | { lines?: unknown; basedOnVersionId?: unknown; note?: unknown }
+      | undefined,
+  ) {
+    return this.songs.saveEditedLyrics(user, songId, body ?? {});
+  }
+
+  /** Makes an earlier version the song's lyrics again. */
+  @Post(':songId/lyrics/versions/:versionId/restore')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(UserAuthGuard)
+  restoreLyricsVersion(
+    @Param('songId', new ParseUUIDPipe()) songId: string,
+    @Param('versionId', new ParseUUIDPipe()) versionId: string,
+  ) {
+    return this.songs.restoreLyricsVersion(songId, versionId);
   }
 
   /** Whether lyrics transcribed from the song's vocals exist or are coming. */

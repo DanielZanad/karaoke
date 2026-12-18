@@ -19,6 +19,7 @@ import type {
 import type {
   AudioAssetRecord,
   LyricsRecord,
+  LyricsVersionRecord,
   ProcessingJobRecord,
   SongRecord,
   SongSearchResult,
@@ -38,6 +39,7 @@ export class InMemorySongRepository implements SongRepository {
   acquisitions = new Map<string, YouTubeAcquisitionJobRecord>();
   lyrics = new Map<string, LyricsRecord>();
   transcripts = new Map<string, TranscriptRecord>();
+  versions: Array<LyricsVersionRecord & { checksum: string }> = [];
 
   /** Songs a test marks as queued or playing in an open party. */
   inUse = new Set<string>();
@@ -63,6 +65,7 @@ export class InMemorySongRepository implements SongRepository {
     for (const map of [this.jobs, this.acquisitions])
       for (const [jobId, job] of map) if (job.songId === id) map.delete(jobId);
     this.lyrics.delete(id);
+    this.versions = this.versions.filter((v) => v.songId !== id);
     this.transcripts.delete(id);
     this.songs.delete(id);
     return { status: 'deleted', storageKeys };
@@ -377,10 +380,52 @@ export class InMemorySongRepository implements SongRepository {
     if (!current) return null;
     const next = { ...current, offsetMs };
     this.lyrics.set(songId, next);
+    const version = this.versions.find((v) => v.id === current.versionId);
+    if (version) version.offsetMs = offsetMs;
     return next;
   }
 
   async saveLyrics(input: Parameters<SongRepository['saveLyrics']>[0]) {
+    let version: (LyricsVersionRecord & { checksum: string }) | null = null;
+    if (input.status !== 'NOT_FOUND') {
+      if (!input.checksum) throw new Error('A lyrics checksum is required');
+      version =
+        this.versions.find(
+          (v) => v.songId === input.songId && v.checksum === input.checksum,
+        ) ?? null;
+      if (!version) {
+        version = {
+          id: randomUUID(),
+          songId: input.songId,
+          number:
+            Math.max(
+              0,
+              ...this.versions
+                .filter((v) => v.songId === input.songId)
+                .map((v) => v.number),
+            ) + 1,
+          provider: input.provider ?? 'LRCLIB',
+          providerId: input.providerId,
+          status: input.status,
+          language: input.language,
+          rawSyncedLyrics: input.rawSyncedLyrics,
+          plainLyrics: input.plainLyrics,
+          lines: input.lines.map(({ timestampMs, text }) => ({
+            timestampMs,
+            text,
+          })),
+          offsetMs: 0,
+          note: input.note ?? null,
+          basedOnVersionId: input.basedOnVersionId ?? null,
+          createdBy: input.createdByUserId
+            ? { id: input.createdByUserId, displayName: 'Host' }
+            : null,
+          createdAt: this.now(),
+          checksum: input.checksum,
+        };
+        this.versions.push(version);
+      }
+    }
     const record: LyricsRecord = {
       id: randomUUID(),
       songId: input.songId,
@@ -390,11 +435,51 @@ export class InMemorySongRepository implements SongRepository {
       rawSyncedLyrics: input.rawSyncedLyrics,
       plainLyrics: input.plainLyrics,
       providerId: input.providerId,
-      offsetMs: 0,
+      offsetMs: version?.offsetMs ?? 0,
       fetchedAt: this.now(),
+      versionId: version?.id ?? null,
       lines: input.lines,
     };
     this.lyrics.set(input.songId, record);
+    return record;
+  }
+
+  async listLyricsVersions(songId: string) {
+    return this.versions
+      .filter((v) => v.songId === songId)
+      .sort((a, b) => b.number - a.number)
+      .map(({ checksum: _checksum, ...version }) => structuredClone(version));
+  }
+
+  async findLyricsVersion(songId: string, versionId: string) {
+    const version = this.versions.find(
+      (v) => v.id === versionId && v.songId === songId,
+    );
+    if (!version) return null;
+    const { checksum: _checksum, ...rest } = version;
+    return structuredClone(rest);
+  }
+
+  async activateLyricsVersion(songId: string, versionId: string) {
+    const version = this.versions.find(
+      (v) => v.id === versionId && v.songId === songId,
+    );
+    if (!version) return null;
+    const record: LyricsRecord = {
+      id: randomUUID(),
+      songId,
+      provider: version.provider,
+      status: version.status,
+      language: version.language,
+      rawSyncedLyrics: version.rawSyncedLyrics,
+      plainLyrics: version.plainLyrics,
+      providerId: version.providerId,
+      offsetMs: version.offsetMs,
+      fetchedAt: this.now(),
+      versionId: version.id,
+      lines: version.lines.map((line, position) => ({ position, ...line })),
+    };
+    this.lyrics.set(songId, record);
     return record;
   }
 

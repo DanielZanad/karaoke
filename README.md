@@ -539,13 +539,15 @@ The roadmap is ordered around delivering the complete karaoke experience early: 
 **Progress:** Done; the operator guide is [`docs/self-hosting.md`](docs/self-hosting.md). Guest tokens reach only their own party's queued songs; sign-up closes after the first (owner) account and sign-in is rate-limited. Hosts can delete songs (with their files) from the new library list, and a storage sweep removes files no song or running job uses. `/health/workers` reports whether the workers are listening, and the app warns when a song waits for a stopped worker. A clean Compose install (separate project, CPU only) passed `scripts/smoke-karaoke.sh` and recovered from a stopped worker, a worker restart mid-job, and an emptied Redis; the last two exposed gaps that are now fixed (lost queue entries are re-sent; workers recreate a missing consumer group).
 
 ### Phase 5 — Lyrics Editor
-- [ ] Build the lyrics synchronization interface and audio timeline.
-- [ ] Allow users to select lyric lines and adjust timestamps using playback position.
-- [ ] Add keyboard shortcuts and real-time synchronization preview.
-- [ ] Save corrected lyrics as separate versions while preserving the original provider data.
-- [ ] Implement version history, revert, and undo/redo behavior.
+- [x] Build the lyrics synchronization interface and audio timeline.
+- [x] Allow users to select lyric lines and adjust timestamps using playback position.
+- [x] Add keyboard shortcuts and real-time synchronization preview.
+- [x] Save corrected lyrics as separate versions while preserving the original provider data.
+- [x] Implement version history, revert, and undo/redo behavior.
 
 **Milestone:** A user can correct lyric timing, preview the result, save a version, and restore an earlier version without losing the original lyrics.
+
+**Progress:** Done. From a song's page, **Fix the timing line by line** opens the editor: tap Enter in time with the singing to time each line (pasted plain lyrics included), drag lines on a zoomed timeline, nudge them by 0.1 s, or type a time, with a live preview and undo/redo. Saving creates a new version; every earlier one, including the LRCLIB original with its provider data, can be restored. Picking other lyrics or a transcript also creates a version, so no choice is lost. Verified with unit and e2e tests and a scripted browser session on a separate test install.
 
 ### Phase 6 — Advanced Features
 - [ ] Community-contributed lyrics corrections.

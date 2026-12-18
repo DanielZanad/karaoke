@@ -135,7 +135,40 @@ export interface LyricsRecord {
   /** Display shift for this song's audio: positive shows lines later. */
   offsetMs: number;
   fetchedAt: Date;
+  /** The saved version these lyrics are a copy of; null for NOT_FOUND. */
+  versionId: string | null;
   lines: LyricsLineRecord[];
+}
+
+/** A line of a saved lyrics version. */
+export interface LyricsVersionLine {
+  timestampMs: number;
+  text: string;
+}
+
+/**
+ * A saved, unchangeable lyrics version: a provider pick (with the
+ * provider's original data), a transcript, or a hand-timed edit.
+ */
+export interface LyricsVersionRecord {
+  id: string;
+  songId: string;
+  /** 1, 2, 3... per song. */
+  number: number;
+  /** LRCLIB, TRANSCRIPT or EDIT. */
+  provider: string;
+  providerId: string | null;
+  status: LyricsStatus;
+  language: string | null;
+  rawSyncedLyrics: string | null;
+  plainLyrics: string | null;
+  lines: LyricsVersionLine[];
+  /** The timing shift last used with this version. */
+  offsetMs: number;
+  note: string | null;
+  basedOnVersionId: string | null;
+  createdBy: { id: string; displayName: string } | null;
+  createdAt: Date;
 }
 
 /** One lyrics option offered for a song. */

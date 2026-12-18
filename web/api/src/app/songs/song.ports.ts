@@ -4,6 +4,7 @@ import type {
   LyricsLineRecord,
   LyricsRecord,
   LyricsStatus,
+  LyricsVersionRecord,
   ProcessingJobRecord,
   SeparatedOutput,
   SongRecord,
@@ -137,6 +138,12 @@ export interface SongRepository {
     songId: string,
     offsetMs: number,
   ): Promise<LyricsRecord | null>;
+  /**
+   * Makes these the song's lyrics. Unless NOT_FOUND, they are also kept as a
+   * version: a new one numbered after the song's last, or, when a version
+   * with the same `checksum` exists, that one (made active again, with its
+   * timing shift). New versions start without a shift.
+   */
   saveLyrics(input: {
     songId: string;
     /** Defaults to LRCLIB. */
@@ -148,7 +155,23 @@ export interface SongRepository {
     providerId: string | null;
     providerResponse: unknown;
     lines: LyricsLineRecord[];
+    /** Content identity (`lyricsChecksum`); required unless NOT_FOUND. */
+    checksum?: string;
+    note?: string | null;
+    basedOnVersionId?: string | null;
+    createdByUserId?: string | null;
   }): Promise<LyricsRecord>;
+  /** The song's versions, newest first. */
+  listLyricsVersions(songId: string): Promise<LyricsVersionRecord[]>;
+  findLyricsVersion(
+    songId: string,
+    versionId: string,
+  ): Promise<LyricsVersionRecord | null>;
+  /** Makes a saved version the song's lyrics again, with its timing shift. */
+  activateLyricsVersion(
+    songId: string,
+    versionId: string,
+  ): Promise<LyricsRecord | null>;
 
   findProcessingJob(id: string): Promise<ProcessingJobContext | null>;
   /**

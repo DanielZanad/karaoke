@@ -10,7 +10,6 @@ import type {
 import { processingOutputPrefix } from '../../../app/songs/audio-job.js';
 import type {
   AudioAssetRecord,
-  LyricsLineRecord,
   LyricsRecord,
   ProcessingJobRecord,
   SeparatedOutput,
@@ -21,6 +20,8 @@ import type {
   TranscriptRecord,
   YouTubeAcquisitionJobRecord,
   YouTubeAcquisitionOutput,
+  LyricsVersionLine,
+  LyricsVersionRecord,
 } from '../../../app/songs/song.types.js';
 import { PrismaService } from './prisma.service.js';
 
@@ -99,6 +100,7 @@ function mapLyrics(
     providerId: lyrics.providerId,
     offsetMs: lyrics.offsetMs,
     fetchedAt: lyrics.fetchedAt,
+    versionId: lyrics.versionId,
     lines: [...lyrics.lines]
       .sort((a, b) => a.position - b.position)
       .map(({ position, timestampMs, text }) => ({
@@ -108,6 +110,39 @@ function mapLyrics(
       })),
   };
 }
+
+const versionInclude = {
+  createdBy: { select: { id: true, displayName: true } },
+} as const;
+
+function mapVersion(
+  version: Prisma.LyricsVersionGetPayload<{ include: typeof versionInclude }>,
+): LyricsVersionRecord {
+  return {
+    id: version.id,
+    songId: version.songId,
+    number: version.number,
+    provider: version.provider,
+    providerId: version.providerId,
+    status: version.status,
+    language: version.language,
+    rawSyncedLyrics: version.rawSyncedLyrics,
+    plainLyrics: version.plainLyrics,
+    lines: Array.isArray(version.lines)
+      ? (version.lines as unknown as LyricsVersionLine[])
+      : [],
+    offsetMs: version.offsetMs,
+    note: version.note,
+    basedOnVersionId: version.basedOnVersionId,
+    createdBy: version.createdBy,
+    createdAt: version.createdAt,
+  };
+}
+
+const jsonOrNull = (value: unknown) =>
+  value === null || value === undefined
+    ? Prisma.JsonNull
+    : (value as Prisma.InputJsonValue);
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -474,50 +509,147 @@ export class PrismaSongRepository implements SongRepository {
     songId: string,
     offsetMs: number,
   ): Promise<LyricsRecord | null> {
-    const { count } = await this.prisma.lyrics.updateMany({
-      where: { songId },
-      data: { offsetMs },
+    const count = await this.prisma.$transaction(async (tx) => {
+      const lyrics = await tx.lyrics.findUnique({
+        where: { songId },
+        select: { versionId: true },
+      });
+      if (!lyrics) return 0;
+      await tx.lyrics.update({ where: { songId }, data: { offsetMs } });
+      // Remembered with the version, so restoring it brings the shift back.
+      if (lyrics.versionId)
+        await tx.lyricsVersion.update({
+          where: { id: lyrics.versionId },
+          data: { offsetMs },
+        });
+      return 1;
     });
     return count === 0 ? null : this.findLyrics(songId);
   }
 
-  async saveLyrics(input: {
-    songId: string;
-    provider?: string;
-    status: LyricsRecord['status'];
-    language: string | null;
-    rawSyncedLyrics: string | null;
-    plainLyrics: string | null;
-    providerId: string | null;
-    providerResponse: unknown;
-    lines: LyricsLineRecord[];
-  }): Promise<LyricsRecord> {
-    const providerResponse =
-      input.providerResponse === null || input.providerResponse === undefined
-        ? Prisma.JsonNull
-        : (input.providerResponse as Prisma.InputJsonValue);
+  async saveLyrics(
+    input: Parameters<SongRepository['saveLyrics']>[0],
+  ): Promise<LyricsRecord> {
+    const saved = await this.prisma.$transaction(async (tx) => {
+      // Serializes version numbering per song.
+      await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${input.songId}::uuid FOR UPDATE`;
+      let version: { id: string; offsetMs: number } | null = null;
+      if (input.status !== 'NOT_FOUND') {
+        if (!input.checksum) throw new Error('A lyrics checksum is required');
+        version = await tx.lyricsVersion.findFirst({
+          where: { songId: input.songId, checksum: input.checksum },
+          select: { id: true, offsetMs: true },
+        });
+        if (!version) {
+          const last = await tx.lyricsVersion.aggregate({
+            where: { songId: input.songId },
+            _max: { number: true },
+          });
+          version = await tx.lyricsVersion.create({
+            data: {
+              songId: input.songId,
+              number: (last._max.number ?? 0) + 1,
+              provider: input.provider ?? 'LRCLIB',
+              providerId: input.providerId,
+              status: input.status,
+              language: input.language,
+              rawSyncedLyrics: input.rawSyncedLyrics,
+              plainLyrics: input.plainLyrics,
+              providerResponse: jsonOrNull(input.providerResponse),
+              lines: input.lines.map(({ timestampMs, text }) => ({
+                timestampMs,
+                text,
+              })),
+              checksum: input.checksum,
+              note: input.note ?? null,
+              basedOnVersionId: input.basedOnVersionId ?? null,
+              createdByUserId: input.createdByUserId ?? null,
+            },
+            select: { id: true, offsetMs: true },
+          });
+        }
+      }
+      const fields = {
+        provider: input.provider ?? 'LRCLIB',
+        status: input.status,
+        language: input.language,
+        rawSyncedLyrics: input.rawSyncedLyrics,
+        plainLyrics: input.plainLyrics,
+        providerId: input.providerId,
+        providerResponse: jsonOrNull(input.providerResponse),
+        // A version brings back its own shift; new lyrics start without one.
+        offsetMs: version?.offsetMs ?? 0,
+        versionId: version?.id ?? null,
+      };
+      return tx.lyrics.upsert({
+        where: { songId: input.songId },
+        create: {
+          songId: input.songId,
+          ...fields,
+          lines: { create: input.lines },
+        },
+        update: {
+          ...fields,
+          fetchedAt: new Date(),
+          lines: { deleteMany: {}, create: input.lines },
+        },
+        include: { lines: true },
+      });
+    });
+    return mapLyrics(saved);
+  }
+
+  async listLyricsVersions(songId: string): Promise<LyricsVersionRecord[]> {
+    const versions = await this.prisma.lyricsVersion.findMany({
+      where: { songId },
+      orderBy: { number: 'desc' },
+      include: versionInclude,
+    });
+    return versions.map(mapVersion);
+  }
+
+  async findLyricsVersion(
+    songId: string,
+    versionId: string,
+  ): Promise<LyricsVersionRecord | null> {
+    const version = await this.prisma.lyricsVersion.findFirst({
+      where: { id: versionId, songId },
+      include: versionInclude,
+    });
+    return version ? mapVersion(version) : null;
+  }
+
+  async activateLyricsVersion(
+    songId: string,
+    versionId: string,
+  ): Promise<LyricsRecord | null> {
+    const version = await this.prisma.lyricsVersion.findFirst({
+      where: { id: versionId, songId },
+    });
+    if (!version) return null;
+    const lines = (
+      Array.isArray(version.lines)
+        ? (version.lines as unknown as LyricsVersionLine[])
+        : []
+    ).map((line, position) => ({ position, ...line }));
     const fields = {
-      provider: input.provider ?? 'LRCLIB',
-      status: input.status,
-      language: input.language,
-      rawSyncedLyrics: input.rawSyncedLyrics,
-      plainLyrics: input.plainLyrics,
-      providerId: input.providerId,
-      providerResponse,
-      // New lyrics have their own timing: start without a shift.
-      offsetMs: 0,
+      provider: version.provider,
+      status: version.status,
+      language: version.language,
+      rawSyncedLyrics: version.rawSyncedLyrics,
+      plainLyrics: version.plainLyrics,
+      providerId: version.providerId,
+      providerResponse: jsonOrNull(version.providerResponse),
+      offsetMs: version.offsetMs,
+      versionId: version.id,
     };
     const saved = await this.prisma.lyrics.upsert({
-      where: { songId: input.songId },
-      create: {
-        songId: input.songId,
-        ...fields,
-        lines: { create: input.lines },
-      },
+      where: { songId },
+      create: { songId, ...fields, lines: { create: lines } },
       update: {
         ...fields,
         fetchedAt: new Date(),
-        lines: { deleteMany: {}, create: input.lines },
+        lines: { deleteMany: {}, create: lines },
       },
       include: { lines: true },
     });

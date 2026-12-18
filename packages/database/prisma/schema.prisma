@@ -81,15 +81,16 @@ enum PlaybackStatus {
 }
 
 model User {
-  id            String        @id @default(uuid()) @db.Uuid
-  email         String        @unique @db.VarChar(320)
-  displayName   String        @db.VarChar(150)
-  passwordHash  String        @db.VarChar(255)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  hostedParties Party[]       @relation("PartyHost")
+  id            String          @id @default(uuid()) @db.Uuid
+  email         String          @unique @db.VarChar(320)
+  displayName   String          @db.VarChar(150)
+  passwordHash  String          @db.VarChar(255)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  hostedParties Party[]         @relation("PartyHost")
   participants  Participant[]
   songs         Song[]
+  lyricsEdits   LyricsVersion[]
 }
 
 model Party {
@@ -158,6 +159,7 @@ model Song {
   jobs                  ProcessingJob[]
   acquisitions          YouTubeAcquisitionJob[]
   lyrics                Lyrics?
+  lyricsVersions        LyricsVersion[]
   transcript            VocalTranscript?
   queueItems            QueueItem[]
   addedBy               User?                   @relation(fields: [addedByUserId], references: [id], onDelete: SetNull)
@@ -247,21 +249,60 @@ model YouTubeAcquisitionJob {
 }
 
 model Lyrics {
-  id               String       @id @default(uuid()) @db.Uuid
-  songId           String       @unique @db.Uuid
-  provider         String       @default("LRCLIB") @db.VarChar(50)
+  id               String         @id @default(uuid()) @db.Uuid
+  songId           String         @unique @db.Uuid
+  provider         String         @default("LRCLIB") @db.VarChar(50)
   status           LyricsStatus
-  language         String?      @db.VarChar(20)
-  rawSyncedLyrics  String?      @db.Text
-  plainLyrics      String?      @db.Text
+  language         String?        @db.VarChar(20)
+  rawSyncedLyrics  String?        @db.Text
+  plainLyrics      String?        @db.Text
   providerResponse Json?
   /// Provider's id for the chosen lyrics (LRCLIB track id).
-  providerId       String?      @db.VarChar(50)
+  providerId       String?        @db.VarChar(50)
   /// Display shift for this song's audio: positive shows lines later.
-  offsetMs         Int          @default(0)
-  fetchedAt        DateTime     @default(now())
-  song             Song         @relation(fields: [songId], references: [id], onDelete: Cascade)
+  offsetMs         Int            @default(0)
+  fetchedAt        DateTime       @default(now())
+  /// The saved version these lyrics are a copy of (null for NOT_FOUND).
+  versionId        String?        @db.Uuid
+  song             Song           @relation(fields: [songId], references: [id], onDelete: Cascade)
+  version          LyricsVersion? @relation("ActiveLyricsVersion", fields: [versionId], references: [id], onDelete: SetNull)
   lines            LyricsLine[]
+}
+
+/// Every lyrics a song has used, never changed once saved: provider picks
+/// (with the provider's original data), transcripts and hand-timed edits.
+/// The song's `Lyrics` row is a copy of the active one.
+model LyricsVersion {
+  id               String          @id @default(uuid()) @db.Uuid
+  songId           String          @db.Uuid
+  /// 1, 2, 3... per song, in the order versions were saved.
+  number           Int
+  /// LRCLIB, TRANSCRIPT or EDIT.
+  provider         String          @db.VarChar(50)
+  providerId       String?         @db.VarChar(50)
+  status           LyricsStatus
+  language         String?         @db.VarChar(20)
+  rawSyncedLyrics  String?         @db.Text
+  plainLyrics      String?         @db.Text
+  providerResponse Json?
+  /// [{ timestampMs, text }] in time order.
+  lines            Json
+  /// The timing shift last used with this version; restored with it.
+  offsetMs         Int             @default(0)
+  /// SHA-256 of the content: saving identical lyrics reuses the version.
+  checksum         String          @db.VarChar(80)
+  note             String?         @db.VarChar(200)
+  basedOnVersionId String?         @db.Uuid
+  createdByUserId  String?         @db.Uuid
+  createdAt        DateTime        @default(now())
+  song             Song            @relation(fields: [songId], references: [id], onDelete: Cascade)
+  basedOn          LyricsVersion?  @relation("LyricsVersionBase", fields: [basedOnVersionId], references: [id], onDelete: SetNull)
+  derived          LyricsVersion[] @relation("LyricsVersionBase")
+  createdBy        User?           @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  activeIn         Lyrics[]        @relation("ActiveLyricsVersion")
+
+  @@unique([songId, number])
+  @@index([songId, checksum])
 }
 
 model LyricsLine {

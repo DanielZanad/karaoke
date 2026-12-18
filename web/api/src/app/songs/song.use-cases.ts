@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { Clock } from '../shared/clock.js';
+import {
+  EDIT_PROVIDER,
+  linesToLrc,
+  lyricsChecksum,
+  parseEditedLines,
+  parseVersionNote,
+} from './lyrics-versions.js';
 import { parseLrc } from './parse-lrc.js';
 import type { ProcessingUseCases } from './processing.use-cases.js';
 import {
@@ -26,6 +33,7 @@ import type {
   AudioAssetRole,
   LyricsCandidate,
   LyricsRecord,
+  LyricsVersionRecord,
   SongRecord,
   TranscriptionState,
   TranscriptRecord,
@@ -101,6 +109,9 @@ export interface UploadResult {
 }
 
 const MAX_LIBRARY = 500;
+
+/** The signed-in host behind a change, recorded with lyrics versions. */
+type Actor = { id: string };
 
 /** Song library: discovery, uploads, playable assets and lyrics. */
 export class SongUseCases {
@@ -261,11 +272,15 @@ export class SongUseCases {
     return (await this.songs.findLyrics(songId)) ?? this.refreshLyrics(songId);
   }
 
-  async refreshLyrics(songId: string): Promise<LyricsRecord> {
+  async refreshLyrics(
+    songId: string,
+    user: Actor | null = null,
+  ): Promise<LyricsRecord> {
     const song = await this.getSong(songId);
     return this.saveProviderLyrics(
       songId,
       await this.lyricsProvider.find(lyricsLookup(song)),
+      user,
     );
   }
 
@@ -307,6 +322,7 @@ export class SongUseCases {
   async selectLyrics(
     songId: string,
     candidateId: unknown,
+    user: Actor | null = null,
   ): Promise<LyricsRecord> {
     await this.getSong(songId);
     if (
@@ -321,7 +337,7 @@ export class SongUseCases {
           'This song has no transcribed lyrics yet',
           'LYRICS_CANDIDATE_NOT_FOUND',
         );
-      return this.saveTranscriptLyrics(transcript);
+      return this.saveTranscriptLyrics(transcript, user);
     }
     const found = await this.lyricsProvider.getById(candidateId);
     if (!found)
@@ -329,7 +345,7 @@ export class SongUseCases {
         'These lyrics are no longer available',
         'LYRICS_CANDIDATE_NOT_FOUND',
       );
-    return this.saveProviderLyrics(songId, found);
+    return this.saveProviderLyrics(songId, found, user);
   }
 
   /**
@@ -388,6 +404,99 @@ export class SongUseCases {
     return this.transcription(songId);
   }
 
+  /** Every lyrics version the song has had, newest first. */
+  async lyricsVersions(songId: string): Promise<{
+    activeVersionId: string | null;
+    versions: LyricsVersionRecord[];
+  }> {
+    await this.getSong(songId);
+    const [lyrics, versions] = await Promise.all([
+      this.songs.findLyrics(songId),
+      this.songs.listLyricsVersions(songId),
+    ]);
+    return { activeVersionId: lyrics?.versionId ?? null, versions };
+  }
+
+  async lyricsVersion(
+    songId: string,
+    versionId: string,
+  ): Promise<LyricsVersionRecord> {
+    await this.getSong(songId);
+    const version = await this.songs.findLyricsVersion(songId, versionId);
+    if (!version)
+      throw new LyricsNotFoundError(
+        'This lyrics version does not exist',
+        'LYRICS_VERSION_NOT_FOUND',
+      );
+    return version;
+  }
+
+  /**
+   * Saves lyrics timed in the editor as a new version and makes it active.
+   * Times already include any shift, so the new version starts without one.
+   * Earlier versions, including the provider's original, stay available.
+   */
+  async saveEditedLyrics(
+    user: Actor,
+    songId: string,
+    input: { lines?: unknown; basedOnVersionId?: unknown; note?: unknown },
+  ): Promise<LyricsRecord> {
+    await this.getSong(songId);
+    const timed = parseEditedLines(input.lines);
+    const note = parseVersionNote(input.note);
+    let basedOnVersionId: string | null = null;
+    if (
+      input.basedOnVersionId !== undefined &&
+      input.basedOnVersionId !== null
+    ) {
+      if (typeof input.basedOnVersionId !== 'string')
+        throw new InvalidLyricsRequestError('basedOnVersionId is invalid');
+      basedOnVersionId = (
+        await this.lyricsVersion(songId, input.basedOnVersionId)
+      ).id;
+    }
+    const lines = timed.map((line, position) => ({ position, ...line }));
+    const plainLyrics = timed.map((line) => line.text).join('\n');
+    return this.songs.saveLyrics({
+      songId,
+      provider: EDIT_PROVIDER,
+      status: 'SYNCED',
+      language: basedOnVersionId
+        ? (await this.lyricsVersion(songId, basedOnVersionId)).language
+        : null,
+      rawSyncedLyrics: linesToLrc(timed),
+      plainLyrics,
+      providerId: null,
+      providerResponse: null,
+      lines,
+      checksum: lyricsChecksum({
+        provider: EDIT_PROVIDER,
+        providerId: null,
+        status: 'SYNCED',
+        plainLyrics,
+        lines: timed,
+      }),
+      note,
+      basedOnVersionId,
+      createdByUserId: user.id,
+    });
+  }
+
+  /** Makes an earlier version the song's lyrics again (nothing is deleted). */
+  async restoreLyricsVersion(
+    songId: string,
+    versionId: string,
+  ): Promise<LyricsRecord> {
+    await this.lyricsVersion(songId, versionId);
+    const restored = await this.songs.activateLyricsVersion(songId, versionId);
+    if (!restored)
+      throw new LyricsNotFoundError(
+        'This lyrics version does not exist',
+        'LYRICS_VERSION_NOT_FOUND',
+      );
+    return restored;
+  }
+
   /** Shifts when lines are shown for this song (positive = later). */
   async setLyricsOffset(
     songId: string,
@@ -411,6 +520,7 @@ export class SongUseCases {
   private saveProviderLyrics(
     songId: string,
     found: ProviderLyrics | null,
+    user: Actor | null = null,
   ): Promise<LyricsRecord> {
     if (!found || found.instrumental)
       return this.songs.saveLyrics({
@@ -424,40 +534,60 @@ export class SongUseCases {
         lines: [],
       });
     const lines = found.syncedLyrics ? parseLrc(found.syncedLyrics) : [];
+    const status = lines.length > 0 ? 'SYNCED' : 'UNSYNCED';
     return this.songs.saveLyrics({
       songId,
-      status: lines.length > 0 ? 'SYNCED' : 'UNSYNCED',
+      status,
       language: found.language,
       rawSyncedLyrics: found.syncedLyrics,
       plainLyrics: found.plainLyrics,
       providerId: found.id,
       providerResponse: found.providerResponse,
       lines,
+      checksum: lyricsChecksum({
+        provider: 'LRCLIB',
+        providerId: found.id,
+        status,
+        plainLyrics: found.plainLyrics,
+        lines,
+      }),
+      createdByUserId: user?.id ?? null,
     });
   }
 
   /** Lyrics from the vocal transcript: timed to this audio, so no shift. */
   private saveTranscriptLyrics(
     transcript: TranscriptRecord,
+    user: Actor | null = null,
   ): Promise<LyricsRecord> {
+    const lines = transcript.lines.map((line, position) => ({
+      position,
+      timestampMs: line.startMs,
+      text: line.text,
+    }));
+    const plainLyrics = transcript.lines.map((line) => line.text).join('\n');
     return this.songs.saveLyrics({
       songId: transcript.songId,
       provider: TRANSCRIPT_PROVIDER,
       status: 'SYNCED',
       language: transcript.language,
       rawSyncedLyrics: transcriptToLrc(transcript.lines),
-      plainLyrics: transcript.lines.map((line) => line.text).join('\n'),
+      plainLyrics,
       providerId: TRANSCRIPT_CANDIDATE_ID,
       providerResponse: {
         source: 'vocal-transcript',
         jobId: transcript.jobId,
         model: transcript.model,
       },
-      lines: transcript.lines.map((line, position) => ({
-        position,
-        timestampMs: line.startMs,
-        text: line.text,
-      })),
+      lines,
+      checksum: lyricsChecksum({
+        provider: TRANSCRIPT_PROVIDER,
+        providerId: TRANSCRIPT_CANDIDATE_ID,
+        status: 'SYNCED',
+        plainLyrics,
+        lines,
+      }),
+      createdByUserId: user?.id ?? null,
     });
   }
 

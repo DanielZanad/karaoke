@@ -117,6 +117,34 @@ export interface Lyrics {
   providerId: string | null;
   /** Timing shift for this song's audio: positive shows lines later. */
   offsetMs: number;
+  /** Who provided these lyrics: LRCLIB, TRANSCRIPT or EDIT (timed by hand). */
+  provider: string;
+  /** The saved version in use; null when no lyrics were found. */
+  versionId: string | null;
+}
+
+/** A saved lyrics version (they are never changed once saved). */
+export interface LyricsVersionSummary {
+  id: string;
+  number: number;
+  provider: string;
+  providerId: string | null;
+  status: Lyrics['status'];
+  language: string | null;
+  /** Timing shift last used with this version; restored with it. */
+  offsetMs: number;
+  note: string | null;
+  basedOnVersionId: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  lineCount: number;
+  firstLineMs: number | null;
+  preview: string[];
+}
+
+export interface LyricsVersion extends LyricsVersionSummary {
+  lines: Array<{ timestampMs: number; text: string }>;
+  plainLyrics: string | null;
 }
 
 export interface LyricsCandidate {
@@ -247,6 +275,36 @@ export class ApiClient {
     return this.request<Transcription>(`/songs/${encodeURIComponent(id)}/lyrics/transcription`, {
       method: 'POST',
     });
+  }
+
+  lyricsVersions(id: string) {
+    return this.request<{ activeVersionId: string | null; versions: LyricsVersionSummary[] }>(
+      `/songs/${encodeURIComponent(id)}/lyrics/versions`,
+    );
+  }
+
+  lyricsVersion(id: string, versionId: string) {
+    return this.request<LyricsVersion>(
+      `/songs/${encodeURIComponent(id)}/lyrics/versions/${encodeURIComponent(versionId)}`,
+    );
+  }
+
+  /** Saves timed lines as a new version and makes it the song's lyrics. */
+  saveLyricsVersion(
+    id: string,
+    body: { lines: Array<{ timestampMs: number; text: string }>; basedOnVersionId: string | null; note: string },
+  ) {
+    return this.request<Lyrics>(`/songs/${encodeURIComponent(id)}/lyrics/versions`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  restoreLyricsVersion(id: string, versionId: string) {
+    return this.request<Lyrics>(
+      `/songs/${encodeURIComponent(id)}/lyrics/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: 'POST' },
+    );
   }
 
   setLyricsOffset(id: string, offsetMs: number) {

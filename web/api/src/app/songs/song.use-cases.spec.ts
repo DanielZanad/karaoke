@@ -221,6 +221,134 @@ describe('SongUseCases', () => {
     expect(chosen.lines.map((line) => line.text)).toEqual(['New']);
   });
 
+  it('keeps every lyrics choice as a version and restores one with its shift', async () => {
+    const env = makeSongs();
+    const host = { id: 'host-1' };
+    const { song } = await env.upload();
+    env.lyricsProvider.find.mockResolvedValueOnce(
+      entry('7', {
+        syncedLyrics: '[00:01.00]Original',
+        plainLyrics: 'Original',
+      }),
+    );
+    const original = await env.songs.getLyrics(song.id);
+    await env.songs.setLyricsOffset(song.id, 1_500);
+
+    env.lyricsProvider.getById.mockResolvedValueOnce(
+      entry('9', { syncedLyrics: '[00:05.00]Other' }),
+    );
+    const other = await env.songs.selectLyrics(song.id, '9', host);
+    expect(other.offsetMs).toBe(0);
+
+    const listed = await env.songs.lyricsVersions(song.id);
+    expect(listed.activeVersionId).toBe(other.versionId);
+    expect(listed.versions.map((v) => [v.number, v.providerId])).toEqual([
+      [2, '9'],
+      [1, '7'],
+    ]);
+    // The shift used with version 1 was remembered with it.
+    expect(listed.versions[1]).toMatchObject({ offsetMs: 1_500 });
+    expect(listed.versions[0].createdBy?.id).toBe('host-1');
+
+    const restored = await env.songs.restoreLyricsVersion(
+      song.id,
+      original.versionId!,
+    );
+    expect(restored).toMatchObject({
+      versionId: original.versionId,
+      providerId: '7',
+      offsetMs: 1_500,
+    });
+    expect(restored.lines.map((line) => line.text)).toEqual(['Original']);
+
+    // Picking the same provider entry again reuses its version.
+    env.lyricsProvider.getById.mockResolvedValueOnce(
+      entry('9', { syncedLyrics: '[00:05.00]Other' }),
+    );
+    expect((await env.songs.selectLyrics(song.id, '9')).versionId).toBe(
+      other.versionId,
+    );
+    expect((await env.songs.lyricsVersions(song.id)).versions).toHaveLength(2);
+
+    await expect(
+      env.songs.restoreLyricsVersion(song.id, 'missing'),
+    ).rejects.toMatchObject({ code: 'LYRICS_VERSION_NOT_FOUND' });
+    const { song: another } = await env.upload(1);
+    await expect(
+      env.songs.restoreLyricsVersion(another.id, original.versionId!),
+    ).rejects.toMatchObject({ code: 'LYRICS_VERSION_NOT_FOUND' });
+  });
+
+  it('saves edited timing as a new version without touching the original', async () => {
+    const env = makeSongs();
+    const host = { id: 'host-1' };
+    const { song } = await env.upload();
+    env.lyricsProvider.find.mockResolvedValueOnce(
+      entry('7', {
+        syncedLyrics: '[00:01.00]One\n[00:02.00]Two',
+        plainLyrics: 'One\nTwo',
+      }),
+    );
+    const original = await env.songs.getLyrics(song.id);
+    await env.songs.setLyricsOffset(song.id, 700);
+
+    for (const lines of [
+      undefined,
+      [],
+      [{ timestampMs: -1, text: 'x' }],
+      [{ timestampMs: 1.5, text: 'x' }],
+      [{ timestampMs: 1000, text: 5 }],
+      [{ timestampMs: 1000, text: '   ' }],
+      [{ timestampMs: 1000, text: 'x'.repeat(501) }],
+    ])
+      await expect(
+        env.songs.saveEditedLyrics(host, song.id, { lines }),
+      ).rejects.toMatchObject({ code: 'INVALID_LYRICS_REQUEST' });
+    await expect(
+      env.songs.saveEditedLyrics(host, song.id, {
+        lines: [{ timestampMs: 0, text: 'x' }],
+        basedOnVersionId: 'missing',
+      }),
+    ).rejects.toMatchObject({ code: 'LYRICS_VERSION_NOT_FOUND' });
+
+    const edited = await env.songs.saveEditedLyrics(host, song.id, {
+      lines: [
+        { timestampMs: 2_900, text: ' Two ' },
+        { timestampMs: 1_700, text: 'One' },
+        { timestampMs: 2_900, text: '' },
+      ],
+      basedOnVersionId: original.versionId,
+      note: '  Fixed the chorus  ',
+    });
+    expect(edited).toMatchObject({
+      provider: 'EDIT',
+      status: 'SYNCED',
+      offsetMs: 0,
+      rawSyncedLyrics: '[00:01.70]One\n[00:02.90]Two\n[00:02.90]',
+    });
+    expect(
+      edited.lines.map((line) => [line.position, line.timestampMs, line.text]),
+    ).toEqual([
+      [0, 1_700, 'One'],
+      [1, 2_900, 'Two'],
+      [2, 2_900, ''],
+    ]);
+    const version = await env.songs.lyricsVersion(song.id, edited.versionId!);
+    expect(version).toMatchObject({
+      number: 2,
+      note: 'Fixed the chorus',
+      basedOnVersionId: original.versionId,
+    });
+
+    const first = await env.songs.lyricsVersion(song.id, original.versionId!);
+    expect(first).toMatchObject({
+      provider: 'LRCLIB',
+      rawSyncedLyrics: '[00:01.00]One\n[00:02.00]Two',
+      offsetMs: 700,
+    });
+    expect(first.lines.map((line) => line.timestampMs)).toEqual([1000, 2000]);
+  });
+
   it('validates and stores the lyrics timing shift', async () => {
     const env = makeSongs();
     const { song } = await env.upload();

@@ -4,10 +4,16 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { AUDIO_JOB_QUEUE, FILE_STORAGE } from '../src/app/songs/song.ports.js';
+import {
+  AUDIO_JOB_QUEUE,
+  FILE_STORAGE,
+  LYRICS_PROVIDER,
+} from '../src/app/songs/song.ports.js';
 import type {
   AudioProcessingJobV1,
   FileStorage,
+  LyricsProvider,
+  ProviderLyrics,
 } from '../src/app/songs/song.ports.js';
 import { PrismaService } from '../src/infra/database/prisma/prisma.service.js';
 
@@ -25,6 +31,26 @@ describe('Songs and processing (e2e)', () => {
   const suffix = randomUUID().slice(0, 8);
   const workerToken = () => process.env.WORKER_CALLBACK_TOKEN ?? '';
 
+  /** LRCLIB stand-in: entry ids '7' and '9'. */
+  const providerEntry = (id: string, synced: string): ProviderLyrics => ({
+    id,
+    trackName: 'Song',
+    artistName: 'Artist',
+    albumName: null,
+    durationSeconds: 120,
+    language: 'en',
+    syncedLyrics: synced,
+    plainLyrics: synced.replace(/\[[^\]]*\]/g, ''),
+    instrumental: false,
+    providerResponse: { id: Number(id), source: 'fake' },
+  });
+  const lyricsProvider: LyricsProvider = {
+    find: async () => providerEntry('7', '[00:01.00]One\n[00:02.00]Two'),
+    search: async () => [],
+    getById: async (id) =>
+      id === '9' ? providerEntry('9', '[00:03.00]Other') : null,
+  };
+
   function wav(): Buffer {
     const buffer = Buffer.concat([Buffer.alloc(12), randomBytes(52)]);
     buffer.write('RIFF', 0, 'ascii');
@@ -40,6 +66,8 @@ describe('Songs and processing (e2e)', () => {
       .useValue({
         enqueue: async (job: AudioProcessingJobV1) => void jobs.push(job),
       })
+      .overrideProvider(LYRICS_PROVIDER)
+      .useValue(lyricsProvider)
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -278,5 +306,123 @@ describe('Songs and processing (e2e)', () => {
     expect(await prisma.queueItem.count({ where: { songId: song.id } })).toBe(
       0,
     );
+  });
+
+  it('keeps lyrics versions: edit, list, restore, never losing the original', async () => {
+    const server = app.getHttpServer();
+    const auth = { authorization: `Bearer ${token}` };
+    const upload = await request(server)
+      .post('/songs/uploads')
+      .set(auth)
+      .field('title', `Lyrics ${suffix}`)
+      .field('permissionConfirmed', 'true')
+      .attach('audio', wav(), { filename: 'l.wav', contentType: 'audio/wav' })
+      .expect(202);
+    const songId: string = upload.body.song.id;
+    const base = `/songs/${songId}/lyrics`;
+
+    const original = await request(server).get(base).set(auth).expect(200);
+    expect(original.body).toMatchObject({ providerId: '7', status: 'SYNCED' });
+    const originalVersion: string = original.body.versionId;
+    await request(server)
+      .put(`${base}/offset`)
+      .set(auth)
+      .send({ offsetMs: 400 })
+      .expect(200);
+
+    await request(server)
+      .post(`${base}/versions`)
+      .set(auth)
+      .send({ lines: [{ timestampMs: -5, text: 'x' }] })
+      .expect(400);
+    await request(server)
+      .post(`${base}/versions`)
+      .send({ lines: [{ timestampMs: 5, text: 'x' }] })
+      .expect(401);
+    const edited = await request(server)
+      .post(`${base}/versions`)
+      .set(auth)
+      .send({
+        lines: [
+          { timestampMs: 1_450, text: 'One' },
+          { timestampMs: 2_380, text: 'Two' },
+        ],
+        basedOnVersionId: originalVersion,
+        note: 'Timed by hand',
+      })
+      .expect(201);
+    expect(edited.body).toMatchObject({ provider: 'EDIT', offsetMs: 0 });
+    expect(edited.body.versionId).not.toBe(originalVersion);
+    expect((await request(server).get(base).set(auth)).body.lines).toEqual([
+      { position: 0, timestampMs: 1_450, text: 'One' },
+      { position: 1, timestampMs: 2_380, text: 'Two' },
+    ]);
+
+    // Another provider pick is a third version; the same pick reuses it.
+    await request(server)
+      .post(`${base}/select`)
+      .set(auth)
+      .send({ candidateId: '9' })
+      .expect(200);
+    await request(server)
+      .post(`${base}/select`)
+      .set(auth)
+      .send({ candidateId: '9' })
+      .expect(200);
+
+    const list = await request(server)
+      .get(`${base}/versions`)
+      .set(auth)
+      .expect(200);
+    expect(
+      list.body.versions.map((v: { number: number; provider: string }) => [
+        v.number,
+        v.provider,
+      ]),
+    ).toEqual([
+      [3, 'LRCLIB'],
+      [2, 'EDIT'],
+      [1, 'LRCLIB'],
+    ]);
+    expect(list.body.versions[1]).toMatchObject({
+      note: 'Timed by hand',
+      createdBy: 'E2E',
+      basedOnVersionId: originalVersion,
+      lineCount: 2,
+    });
+    expect(list.body.versions[2]).toMatchObject({ offsetMs: 400 });
+    expect(list.body.activeVersionId).toBe(list.body.versions[0].id);
+
+    const detail = await request(server)
+      .get(`${base}/versions/${originalVersion}`)
+      .set(auth)
+      .expect(200);
+    expect(detail.body.lines).toEqual([
+      { timestampMs: 1_000, text: 'One' },
+      { timestampMs: 2_000, text: 'Two' },
+    ]);
+
+    const restored = await request(server)
+      .post(`${base}/versions/${originalVersion}/restore`)
+      .set(auth)
+      .expect(200);
+    expect(restored.body).toMatchObject({
+      versionId: originalVersion,
+      providerId: '7',
+      offsetMs: 400,
+      rawSyncedLyrics: '[00:01.00]One\n[00:02.00]Two',
+    });
+    const stored = await prisma.lyricsVersion.findUniqueOrThrow({
+      where: { id: originalVersion },
+    });
+    expect(stored.providerResponse).toEqual({ id: 7, source: 'fake' });
+    await request(server)
+      .post(`${base}/versions/${randomUUID()}/restore`)
+      .set(auth)
+      .expect(404);
+
+    // Deleting the song removes its versions too.
+    await request(server).delete(`/songs/${songId}`).set(auth).expect(204);
+    expect(await prisma.lyricsVersion.count({ where: { songId } })).toBe(0);
   });
 });

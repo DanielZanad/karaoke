@@ -61,7 +61,7 @@ export function parseTranscript(value: unknown): TranscriptDocument | null {
   };
 }
 
-function lrcTime(ms: number): string {
+export function lrcTime(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.floor((ms % 60_000) / 1000);
   const hundredths = Math.floor((ms % 1000) / 10);

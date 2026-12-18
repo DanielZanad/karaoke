@@ -581,6 +581,21 @@ LRCLIB timings follow the released recording. Videos with an intro need a per-so
 
 `GET /songs/:id/lyrics` now also returns `providerId` and `offsetMs`. Stored `lines` keep the provider's timing; clients add `offsetMs`.
 
+## Lyrics editor and versions (README Phase 5)
+
+Every lyrics a song uses is kept as a `LyricsVersion` row that is never changed afterwards: LRCLIB picks (with the provider's raw LRC, plain text and full response), transcripts, and timings saved from the editor (`provider: EDIT`). The song's `Lyrics` row is a copy of the active version (`versionId`), so players keep reading `GET /songs/:id/lyrics` unchanged. Saving content that already has a version (same provider entry, transcript or edit, by SHA-256 checksum) re-activates that version instead of adding one. A version remembers the timing shift last used with it, and restoring it brings the shift back. Versions are numbered per song under a row lock on the song; the migration backfilled each song's lyrics at the time as version 1.
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `GET /songs/:id/lyrics/versions` | user | `{ activeVersionId, versions }`, newest first: `id`, `number`, `provider`, `providerId`, `status`, `language`, `offsetMs`, `note`, `basedOnVersionId`, `createdBy` (display name), `createdAt`, `lineCount`, `firstLineMs`, `preview` |
+| `GET /songs/:id/lyrics/versions/:versionId` | user | The same plus `lines: [{ timestampMs, text }]` and `plainLyrics` |
+| `POST /songs/:id/lyrics/versions` | user | `{ lines: [{ timestampMs, text }], basedOnVersionId?, note? }` → `201` with the new active lyrics. Up to 1000 lines of up to 500 characters, whole milliseconds within 24 h, sorted by time on save; empty text marks an instrumental gap. The times already include any shift, so the new version starts at `offsetMs: 0`. |
+| `POST /songs/:id/lyrics/versions/:versionId/restore` | user | Makes that version the song's lyrics again (with its shift); `404 LYRICS_VERSION_NOT_FOUND` for another song's version |
+
+`GET /songs/:id/lyrics` also returns `versionId` (null for `NOT_FOUND`) and `provider`.
+
+The client's editor is at `/?song=<id>&edit=lyrics` (the song page links to it): two timelines (the whole song, and a zoomed strip around the playhead where line markers can be dragged), tap-along timing, ±0.1/0.5 s nudges, typed times, a live preview, undo/redo, keyboard shortcuts, listening with or without vocals at 0.5–1× speed, and the version list with restore. The editing rules are in `web/client/src/lyrics-editor.ts`.
+
 ## Lyrics transcribed from the vocals
 
 The second lyrics option. Once vocal separation has produced the `VOCALS` asset, the audio worker can transcribe it with Whisper. The lines are timed to the song's own audio, so they need no shift, but words may be misheard.

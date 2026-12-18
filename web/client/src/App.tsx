@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiClient, ApiError, type Lyrics, type Session, type Song } from './api';
 import { KaraokeView } from './KaraokeView';
+import { LyricsEditorPage } from './LyricsEditor';
 import { LyricsPicker, useLyricsOffset } from './LyricsPicker';
 import { SongSearch } from './SongSearch';
 import { GuestPartyPage } from './party/GuestParty';
@@ -69,15 +70,33 @@ export function App() {
   const joinMatch = /^\/join\/([A-Za-z0-9]{4,12})\/?$/.exec(url.pathname);
   const partyMatch = /^\/party\/([0-9a-f-]{36})\/?$/.exec(url.pathname);
   const songId = url.searchParams.get('song');
+  const editing = url.searchParams.get('edit') === 'lyrics';
 
   let page;
   if (joinMatch) page = <GuestPartyPage roomCode={joinMatch[1]} />;
   else if (!session) page = <AuthPanel api={api} onSession={signIn} />;
   else if (partyMatch)
     page = <HostPartyPage key={partyMatch[1]} userApi={api} partyId={partyMatch[1]} onUnauthorized={signOut} />;
+  else if (songId && editing)
+    page = (
+      <LyricsEditorPage
+        key={songId}
+        api={api}
+        songId={songId}
+        onUnauthorized={signOut}
+        onClose={() => navigate(`/?song=${songId}`)}
+      />
+    );
   else if (songId)
     page = (
-      <Player key={songId} api={api} songId={songId} onUnauthorized={signOut} onDeleted={() => navigate('/')} />
+      <Player
+        key={songId}
+        api={api}
+        songId={songId}
+        onUnauthorized={signOut}
+        onDeleted={() => navigate('/')}
+        onEditLyrics={() => navigate(`/?song=${songId}&edit=lyrics`)}
+      />
     );
   else
     page = (
@@ -423,11 +442,13 @@ function Player({
   songId,
   onUnauthorized,
   onDeleted,
+  onEditLyrics,
 }: {
   api: ApiClient;
   songId: string;
   onUnauthorized: () => void;
   onDeleted: () => void;
+  onEditLyrics: () => void;
 }) {
   const [song, setSong] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -548,6 +569,15 @@ function Player({
         <KaraokeView audioUrl={audioUrl} lyrics={lyrics} lyricsError={lyricsError} onOffsetChange={changeOffset} />
       )}
       {ready && !audioUrl && !error && <p className="muted">Preparing audio…</p>}
+      {ready && (
+        <p className="muted small">
+          Lines off by a little?{' '}
+          <button className="link" onClick={onEditLyrics}>
+            Fix the timing line by line
+          </button>{' '}
+          (saved as a new version; earlier versions can be restored).
+        </p>
+      )}
       <p>
         <button className="link danger" onClick={() => void remove()}>
           Delete this song
